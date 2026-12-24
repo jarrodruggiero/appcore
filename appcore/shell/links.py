@@ -32,6 +32,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from appcore.db import ensure_utc
 from appcore.oidc import USER_AGENT
 
 from . import tenancy
@@ -89,7 +90,7 @@ class Client:
     """One app's API, reached with one key."""
 
     def __init__(self, sibling: Sibling, address: str | None, key: str,
-                 remote_id: int | None = None) -> None:
+                 remote_id: int | None = None, since: dt.datetime | None = None) -> None:
         if not address:
             raise LinkError(f"{sibling.name} has no address yet. It is set in "
                             "Admin → Settings.")
@@ -97,6 +98,9 @@ class Client:
         self._address = address.rstrip("/")
         self._key = key
         self._remote_id = remote_id
+        # When this was last fetched. None is never, which is when to ask for
+        # what came before today as well.
+        self.since = since
 
     def tenants(self) -> list[dict]:
         """What this key reaches there: `[{id, name}]`."""
@@ -186,7 +190,7 @@ def find(db, key: str):
 
 def client(shell, sibling: Sibling, link) -> Client:
     return Client(sibling, getattr(shell.settings.links, sibling.key), link.key,
-                  link.remote_id)
+                  link.remote_id, ensure_utc(link.synced_at) if link.synced_at else None)
 
 
 def _bound(shell, tenant_id: int):

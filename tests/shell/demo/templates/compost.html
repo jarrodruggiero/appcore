@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_chart.html" import chart, chart_scripts %}
+{% block title %}Compost — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Compost</h1></div>
+<div class="chartgrid">
+  {{ chart(heat, "How warm it is", "Degrees, in the middle of the heap.") }}
+  {{ chart(added, "What went in") }}
+</div>
+{% endblock %}
+{% block scripts %}{{ chart_scripts() }}{% endblock %}

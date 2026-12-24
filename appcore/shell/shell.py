@@ -334,7 +334,7 @@ class Shell:
         })
         env.filters.update({
             "trend": trend, "arrow": arrow, "plural": plural, "money": money_html,
-            "cash": cash_html, "money_plain": money.plain,
+            "cash": cash_html, "whole": whole_html, "money_plain": money.plain,
             # Signed, as a change is, but no change has no sign.
             "pct": lambda v: ("—" if v is None else "0.00%" if v == 0 else f"{v * 100:+.2f}%"),
         })
@@ -630,6 +630,11 @@ def cash_html(value, currency: str | None = None) -> Markup:
     """The amount WITH its symbol, for headline numbers that have no column
     header to carry it."""
     return Markup(f'<span class="m">{escape(money.text(value, currency))}</span>')
+
+
+def whole_html(value, currency: str | None = None) -> Markup:
+    """The same to the dollar, for what was never good to the cent."""
+    return Markup(f'<span class="m">{escape(money.whole(value, currency))}</span>')
 
 
 def trend(value: Decimal | float | None) -> str:

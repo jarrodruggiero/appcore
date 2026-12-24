@@ -19,6 +19,7 @@ from appcore.shell import (
     require_write,
     submissions,
 )
+from appcore.shell.charts import Chart, Mark, Series
 from appcore.shell.configfile import Option
 from appcore.shell.tables import RowId
 
@@ -123,10 +124,28 @@ def one_bed(request: Request, bed_id: RowId):
         return shell.render(request, ctx, "home.html", {"active_nav": "home", "beds": [bed]})
 
 
+DAYS = [str(day) for day in range(1, 13)]
+HEAT = Chart(
+    "heat", DAYS, (
+        Series("Expected", [40 + 9 * day - day * day / 2 for day in range(12)]),
+        Series("Cold to hot spell", [30 + 6 * day for day in range(12)], form="band",
+               top=[50 + 9 * day for day in range(12)]),
+        Series("Measured", [41, 52, 58, None, 71, 74, *[None] * 6], colour=2, dashed=True)),
+    marks=(Mark(5, "Turned"), Mark(6, "Rained on")), unit="number", along="Day",
+    titles=[f"Day {day}" for day in DAYS], says="The heap warms for ten days, then cools.")
+ADDED = Chart(
+    "added", DAYS, (
+        Series("Leaves", [5, 3, 0, 4, 6, 2, 0, 1, 3, 2, 4, 1], form="bar"),
+        Series("Peelings", [1, 2, 2, 1, 2, 2, 3, 1, 1, 2, 2, 2], form="bar", colour=2),
+        Series("Not enough", [0, 1, 4, 1, 0, 2, 3, 4, 2, 2, 0, 3], form="missing")),
+    unit="percent", along="Day", stacked=True)
+
+
 @app.get("/compost")
 def compost(request: Request):
     with shell.scoped(request) as (ctx, _db):
-        return shell.render(request, ctx, "home.html", {"active_nav": "compost"})
+        return shell.render(request, ctx, "compost.html", {
+            "active_nav": "compost", "heat": HEAT, "added": ADDED})
 
 
 @app.get("/api/v1/beds")

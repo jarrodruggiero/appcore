@@ -130,6 +130,8 @@ def add(shell) -> None:
             if chosen is None:
                 return page(request, ctx, db, choose=(one.key, reaches))
             link = links.find(db, one.key)
+            if link.remote_id != chosen["id"]:
+                link.synced_at = None          # nothing of this one's has been
             link.remote_id, link.remote_name = chosen["id"], chosen["name"][:80]
         return await fetched(tenant_id, one)
 
