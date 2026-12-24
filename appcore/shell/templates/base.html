@@ -28,7 +28,7 @@
     {% if auth %}
     <nav class="nav-{{ auth.user.nav_style }}">
       {% for item in nav %}
-      <a href="{{ item.href }}" {% if item.key == active_nav %}class="on"{% endif %}
+      <a href="{{ item.href }}{{ nav_query }}" {% if item.key == active_nav %}class="on"{% endif %}
          title="{{ item.label }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ item.path }}"/></svg>
         <span>{{ item.label }}</span>
@@ -58,7 +58,7 @@
         </svg>
       </summary>
       <div class="panel usermenupanel">
-        <p class="whoami">{{ auth.user.name }}<span class="sub">{{ auth.user.email }}</span></p>
+        <p class="whoami">{{ auth.user.name }} <span class="sub">{{ auth.user.email }}</span></p>
         {% if auth.memberships %}
         {# Always a dropdown, even with one: it names where you are, and switching
            is the point once there is a second. The server checks membership — a

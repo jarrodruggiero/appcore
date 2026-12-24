@@ -82,12 +82,19 @@ class Harvests(rows.Rows):
     model, path, listed_on, nav = Harvest, "/harvests", "/", "home"
     form, add_label, back_label = "_harvest_form.html", "Add a harvest", "Garden"
 
-    def given(self, db, ctx):
-        return {"suggested": db.scalars(select(Bed.name).order_by(Bed.name)).all()}
+    def given(self, db, ctx, asked):
+        return {"suggested": db.scalars(select(Bed.name).order_by(Bed.name)).all(),
+                "year": asked.get("year") or str(asked.get("picked") or "")[:4]}
 
     def boxes(self, row, given):
-        return {"what": row.what if row else "", "picked": row.picked if row else "2026-07-01",
+        return {"what": row.what if row else "",
+                "picked": row.picked if row else f"{given['year'] or 2026}-07-01",
                 "kilos": typed.shown(row.kilos) if row else ""}
+
+    def where(self, row, given):
+        """A page for each year."""
+        year = row.picked.year if row else given["year"]
+        return f"/?year={year}" if year else "/"
 
     def read(self, form, given, row):
         return {"what": typed.needed(typed.words(form.get("what"), Harvest.what, "What"), "What"),
@@ -106,11 +113,14 @@ rows.keep(shell, HARVESTS)
 
 
 @app.get("/")
-def home(request: Request):
+def home(request: Request, year: str = ""):
     with shell.scoped(request) as (ctx, db):
-        picked = db.scalars(select(Harvest).order_by(Harvest.picked, Harvest.id)).all()
+        picked = [one for one in db.scalars(select(Harvest).order_by(Harvest.picked, Harvest.id))
+                  if year in ("", str(one.picked.year))]
         return shell.render(request, ctx, "home.html", {
-            "active_nav": "home", "harvests": HARVESTS, "given": HARVESTS.given(db, ctx),
+            "active_nav": "home", "nav_query": f"?year={year}" if year else "",
+            "harvests": HARVESTS,
+            "given": HARVESTS.given(db, ctx, request.query_params),
             "picked": picked, "tiles_shown": [
                 Tile("Picked", f"{sum(one.kilos or 0 for one in picked)} kg", "this year", way=1),
                 Tile("Beds", "2")] if picked else [],

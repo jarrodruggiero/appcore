@@ -22,6 +22,9 @@ On the page that lists them, with `beds` the object and `given` what `given` gav
 
     {% with rows = beds %}{% include "_row_add.html" %}{% endwith %}      the button
     {% with rows = beds %}{% include "_row_dialog.html" %}{% endwith %}   once, at the end
+
+A list too long for one page is split up by whatever `where` says, a year for
+instance, and `query` on the button takes that to the form: `query = "?fy=2026"`.
 """
 
 from __future__ import annotations
@@ -48,8 +51,9 @@ class Rows:
     back_label: str = ""            # "Beds": what the way back is called
     after: str = ""                 # a template for under the form, once there is a row
 
-    def given(self, db, ctx) -> dict[str, Any]:
-        """What its form needs besides the row, read once for each request."""
+    def given(self, db, ctx, asked: Mapping) -> dict[str, Any]:
+        """What its form needs besides the row, read once for each request. `asked`
+        is what the request said: its query, or what was typed."""
         return {}
 
     def boxes(self, row, given: dict) -> dict:
@@ -60,12 +64,20 @@ class Rows:
         """What was typed, as the columns to save. Refuses with `typed.Refused`."""
         raise NotImplementedError
 
-    def add(self, db, form: Mapping, given: dict) -> None:
-        db.add(self.model(**self.read(form, given, None)))
+    def add(self, db, form: Mapping, given: dict):
+        """The row it made."""
+        row = self.model(**self.read(form, given, None))
+        db.add(row)
+        return row
 
     def change(self, db, row, form: Mapping, given: dict) -> None:
         for column, value in self.read(form, given, row).items():
             setattr(row, column, value)
+
+    def where(self, row, given: dict) -> str:
+        """The page a row is listed on, or with None the one a new one starts from.
+        One of them, unless the list is split up."""
+        return self.listed_on
 
     def called(self, row) -> str:
         return row.name
@@ -82,6 +94,7 @@ def keep(shell, rows: Rows) -> None:
     def page(request: Request, ctx, given: dict, row, boxes: Mapping, error: str = ""):
         return shell.render(request, ctx, "row.html", {
             "active_nav": rows.nav, "rows": rows, "row": row, "boxes": boxes, "error": error,
+            "back": rows.where(row, given),
             "asks": rows.asks(row, given) if row else None, **given},
             status_code=400 if error else 200)
 
@@ -96,7 +109,7 @@ def keep(shell, rows: Rows) -> None:
     def new(request: Request):
         with shell.scoped(request) as (ctx, db):
             require_write(ctx)
-            given = rows.given(db, ctx)
+            given = rows.given(db, ctx, request.query_params)
             return page(request, ctx, given, None, rows.boxes(None, given))
 
     @app.post(rows.path)
@@ -106,45 +119,50 @@ def keep(shell, rows: Rows) -> None:
         try:
             with shell.scoped(request) as (ctx, db):
                 await allow_write(request, ctx, db)
-                form, given = await request.form(), rows.given(db, ctx)
+                form = await request.form()
+                given = rows.given(db, ctx, form)
                 try:
-                    rows.add(db, form, given)
+                    back = rows.where(rows.add(db, form, given), given)
                 except typed.Refused as exc:
                     submissions.release(submission)
                     return page(request, ctx, given, None, dict(form), str(exc))
         except BaseException:
             submissions.release(submission)
             raise
-        submissions.finish(submission, rows.listed_on)
-        return shell.redirect(rows.listed_on)
+        submissions.finish(submission, back)
+        return shell.redirect(back)
 
     @app.get(f"{rows.path}/{{row_id}}")
     def one(request: Request, row_id: RowId):
         with shell.scoped(request) as (ctx, db):
             require_write(ctx)
-            row, given = found(db, row_id), rows.given(db, ctx)
+            row, given = found(db, row_id), rows.given(db, ctx, request.query_params)
             return page(request, ctx, given, row, rows.boxes(row, given))
 
     @app.post(f"{rows.path}/{{row_id}}")
     async def change(request: Request, row_id: RowId):
         with shell.scoped(request) as (ctx, db):
             await allow_write(request, ctx, db)
-            form, row, given = await request.form(), found(db, row_id), rows.given(db, ctx)
+            form, row = await request.form(), found(db, row_id)
+            given = rows.given(db, ctx, form)
             try:
                 rows.change(db, row, form, given)
             except typed.Refused as exc:
                 return page(request, ctx, given, row, dict(form), str(exc))
-        return shell.redirect(rows.listed_on)
+            # After the change, because that may have moved it.
+            back = rows.where(row, given)
+        return shell.redirect(back)
 
     @app.post(f"{rows.path}/{{row_id}}/remove")
     async def remove(request: Request, row_id: RowId):
         with shell.scoped(request) as (ctx, db):
             await allow_write(request, ctx, db)
-            row = found(db, row_id)
-            if rows.asks(row, rows.given(db, ctx)) is None:
+            row, given = found(db, row_id), rows.given(db, ctx, {})
+            if rows.asks(row, given) is None:
                 raise HTTPException(400, f"{rows.called(row)} can't be removed here.")
+            back = rows.where(row, given)
             db.delete(row)
-        return shell.redirect(rows.listed_on)
+        return shell.redirect(back)
 
     # So that `testing.walk` can tell an app's lists from the shell's own pages, and
     # read their fields off the template.

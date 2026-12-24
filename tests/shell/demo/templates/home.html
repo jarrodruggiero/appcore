@@ -12,7 +12,7 @@
 {% if harvests %}
 {% if tiles_shown %}{{ tiles(tiles_shown) }}{% endif %}
 <h2 class="tablehead">Harvests
-  {% if auth.can_write %}<span class="tabletools">{% with rows = harvests, weight = "small" %}{% include "_row_add.html" %}{% endwith %}</span>{% endif %}
+  {% if auth.can_write %}<span class="tabletools">{% with rows = harvests, weight = "small", query = "?year=" ~ given.year if given.year else "" %}{% include "_row_add.html" %}{% endwith %}</span>{% endif %}
 </h2>
 <div class="tablewrap"><table>
   <thead><tr><th>What</th><th>Picked</th><th class="num">Kilos</th><th></th></tr></thead>

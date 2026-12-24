@@ -85,6 +85,9 @@ rows.keep(shell, BEDS := Beds())
 ```
 
 `typed` reads what somebody typed, or says why not in words that name the field.
+A list too long for one page says which of them a row is on, with `where`, and
+every way back goes there. `nav_query="?fy=2026"` on a page keeps the navigation in
+the year being looked at.
 
 ## Tiles, tables and downloads
 
@@ -92,7 +95,8 @@ rows.keep(shell, BEDS := Beds())
 `spreadsheet.download(name, headings, rows)` writes a CSV in which nothing is a
 formula. The filters `money`, `pct`, `rate`, `shown` and `said` write a figure the
 same way everywhere. A `<select data-shows-kinds>` shows only the fields marked
-with the kind chosen.
+with the kind chosen. On a phone the cell marked `words` wraps, so that the figures
+beside it stay on the screen.
 
 ## Charts
 
@@ -145,7 +149,8 @@ workflows.
 
 ## Testing
 
-`appcore[testing]` brings the fixtures, and four modules of checks:
+`appcore[testing]` brings the fixtures, what reads a page (`said`, `alert`,
+`as_sent`), and four modules of checks:
 
 - `shell.testing.guards` reads the repository and the running application: the pin,
   the images, the settings and where they are documented, tables nobody scoped,
