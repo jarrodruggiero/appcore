@@ -19,10 +19,10 @@ from .configfile import Option
 from .features import Feature
 from .links import LinkError, Sibling
 from .navigation import NavItem
-from .shell import Shell, require_admin, require_owner, require_write
+from .shell import Shell, allow_write, require_admin, require_owner, require_write
 from .wording import Words, plural
 
 __all__ = [
     "Brand", "Feature", "LinkError", "NavItem", "Option", "Shell", "Sibling", "Words",
-    "plural", "require_admin", "require_owner", "require_write",
+    "allow_write", "plural", "require_admin", "require_owner", "require_write",
 ]

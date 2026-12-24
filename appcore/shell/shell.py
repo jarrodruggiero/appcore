@@ -677,3 +677,10 @@ def require_owner(ctx) -> None:
 def require_write(ctx) -> None:
     if not ctx.can_write:
         raise HTTPException(403, "you have read-only access here")
+
+
+async def allow_write(request: Request, ctx, db) -> None:
+    """What a form that changes a tenant has to pass, whatever it is about: it came
+    from this app's own page, and whoever sent it may write here."""
+    await auth.verify_csrf(request, db)
+    require_write(ctx)

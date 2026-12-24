@@ -21,6 +21,7 @@ from appcore.shell.testing.guards import (  # noqa: F401 - the ones a demo can p
     problems_in,
     template_problems,
     test_a_heading_with_nothing_under_it_means_its_defaults,
+    test_a_locked_out_administrator_has_a_way_back_in,
     test_every_optional_setting_may_be_left_empty,
     test_every_page_asks_who_is_there,
     test_every_setting_is_on_the_admin_page_or_says_why_not,

@@ -29,8 +29,7 @@ app = shell.app
 @app.post("/beds")
 async def add_bed(request: Request, name: str = Form(...)):
     with shell.scoped(request) as (ctx, db):      # signed in, and one garden's rows
-        await auth.verify_csrf(request, db)
-        require_write(ctx)
+        await allow_write(request, ctx, db)       # from this page, by somebody who may
         db.add(Bed(name=name))
     return shell.redirect("/")
 ```
@@ -137,8 +136,9 @@ policy, the icon. One command writes them, and a check says when they are stale:
 python -m appcore.shell.scaffold app.main:shell --pictures
 ```
 
-It reads the application itself (its name, its steps in the wizard, its features,
-its `config.yaml`), so the pages say what is true of that one. The Dockerfile is
+It reads the application itself (its name, its steps in the wizard, its settings
+and features), so the pages, and the annotated `config.yaml`, say what is true of
+that one. The Dockerfile is
 the application's own, because Dependabot moves its digests, and is held to the
 rules in `testing.repository` instead. [`app-ci.md`](app-ci.md) is about the
 workflows.

@@ -15,8 +15,8 @@ from appcore.shell import (
     Shell,
     Sibling,
     Words,
+    allow_write,
     auth,
-    require_write,
     rows,
     submissions,
     typed,
@@ -126,8 +126,7 @@ async def add_bed(request: Request, name: str = Form(..., max_length=40),
         return shell.redirect(answered)
     try:
         with shell.scoped(request) as (ctx, db):
-            await auth.verify_csrf(request, db)
-            require_write(ctx)
+            await allow_write(request, ctx, db)
             if not name.strip():
                 raise HTTPException(400, "a bed needs a name")
             db.add(Bed(name=name.strip()))
@@ -142,8 +141,7 @@ async def add_bed(request: Request, name: str = Form(..., max_length=40),
 async def import_beds(request: Request, file: UploadFile = File(...)):
     """One name a line."""
     with shell.scoped(request) as (ctx, db):
-        await auth.verify_csrf(request, db)
-        require_write(ctx)
+        await allow_write(request, ctx, db)
         names = (await file.read()).replace(b"\0", b"").decode(errors="replace").splitlines()
         db.add_all(Bed(name=name.strip()[:40]) for name in names if name.strip())
     return shell.redirect("/")

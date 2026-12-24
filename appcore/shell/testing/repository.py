@@ -224,7 +224,9 @@ def dead_links(root: Path, pages: list[Path]) -> list[str]:
             target = (page.parent / path).resolve() if path else page
             if not target.exists():
                 problems.append(f"{page.relative_to(root)} links to {link}, which isn't there")
-            elif anchor and anchor not in headings(target.read_text(encoding="utf-8")):
+            # A picture's `#only-dark` is for the theme, not a place in it.
+            elif anchor and target.suffix == ".md" \
+                    and anchor not in headings(target.read_text(encoding="utf-8")):
                 problems.append(f"{page.relative_to(root)} links to {link}, "
                                 "and that page has no such heading")
     return problems

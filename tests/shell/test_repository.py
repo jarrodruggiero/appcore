@@ -14,7 +14,12 @@ import pytest
 import yaml
 
 from appcore.shell import scaffold
-from appcore.shell.testing.guards import Guarded
+from appcore.shell.testing.guards import (
+    Guarded,
+    test_every_default_the_shipped_config_writes_down_is_the_default,
+    test_every_setting_is_in_the_shipped_config_or_says_why_not,
+    written_settings,
+)
 from appcore.shell.testing.repository import (
     accidental_headings,
     build_problems,
@@ -41,7 +46,9 @@ from appcore.shell.testing.repository import (
 
 # They are about an application's repository, which this one is not: the tests
 # below run them on one.
-for held in (test_every_link_from_the_app_reaches_the_docs,
+for held in (test_every_default_the_shipped_config_writes_down_is_the_default,
+             test_every_link_from_the_app_reaches_the_docs,
+             test_every_setting_is_in_the_shipped_config_or_says_why_not,
              test_every_page_of_the_docs_is_in_the_navigation,
              test_every_workflow_is_pinned_and_holds_no_more_than_it_needs,
              test_no_file_has_windows_line_endings,
@@ -105,13 +112,16 @@ def root(tmp_path, app_shell) -> Path:
     """A repository like an app's, with nothing wrong in it."""
     for name, text in {
         "pyproject.toml": PYPROJECT, "Dockerfile": DOCKERFILE, "alembic.ini": "[alembic]\n",
-        "config.yaml": "# The app's name.\napp_name: demo\n", "README.md": "# Demo\n",
+        "README.md": "# Demo\n",
         "deploy/compose/docker-compose.yml": "services: {app: {ports: ['8009:8000']}}\n",
-        "docs/index.md": "# Demo\n\n[Set it up](getting-started/setup.md).\n",
+        "docs/index.md": "![Demo](assets/mark.png#only-light)\n\n"
+                         "[Set it up](getting-started/setup.md#afterwards).\n",
         "tests/test_it.py": "", "app/static/.keep": "", "LICENSE": "", ".gitignore": "",
     }.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
+    (tmp_path / "docs/assets").mkdir()
+    (tmp_path / "docs/assets/mark.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
     scaffold.write(app_shell, tmp_path)
     pages = sorted(page.relative_to(tmp_path / "docs").as_posix()
                    for page in (tmp_path / "docs").rglob("*.md"))
@@ -127,7 +137,7 @@ def test_a_repository_built_by_the_scaffold_passes_every_rule(rule, root, app_sh
 
 
 def test_all_the_rules_are_tried():
-    assert len(RULES) == 10
+    assert len(RULES) == 12
 
 
 # --------------------------------------------------------------------------- #
@@ -157,7 +167,21 @@ def test_a_page_says_nothing_it_was_not_told(root):
 
 def test_the_configuration_page_is_the_file_that_ships(root):
     page = (root / "docs/reference/configuration.md").read_text(encoding="utf-8")
-    assert "```yaml\n# The app's name.\napp_name: demo\n```" in page
+    shipped = (root / "config.yaml").read_text(encoding="utf-8").strip()
+    assert f"```yaml\n{shipped}\n```" in page
+
+
+def test_the_shipped_config_has_what_this_app_adds(root):
+    """In the words its admin page uses, so a setting is described once."""
+    shipped = (root / "config.yaml").read_text(encoding="utf-8")
+    written = written_settings(shipped)
+    assert written["watering.hour"] == (True, 18) and "# When the taps open." in shipped
+    assert written["features.compost"] == (True, True)
+    assert written["links.nursery"] == (True, "http://192.0.2.10:8000")
+    # What a fresh install starts from: a name, a zone and somewhere to put it.
+    assert yaml.safe_load(shipped) == {
+        "app_name": "demo", "timezone": "Australia/Melbourne", "auth": None,
+        "database": {"type": "sqlite", "path": "/data/demo.db"}}
 
 
 def test_an_edit_or_a_moved_pin_makes_the_shared_files_stale(root, app_shell):

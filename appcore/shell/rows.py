@@ -31,8 +31,8 @@ from typing import Any
 
 from fastapi import Form, HTTPException, Request
 
-from . import auth, submissions, typed
-from .shell import require_write
+from . import submissions, typed
+from .shell import allow_write, require_write
 from .tables import RowId
 
 
@@ -105,8 +105,7 @@ def keep(shell, rows: Rows) -> None:
             return shell.redirect(answered)
         try:
             with shell.scoped(request) as (ctx, db):
-                await auth.verify_csrf(request, db)
-                require_write(ctx)
+                await allow_write(request, ctx, db)
                 form, given = await request.form(), rows.given(db, ctx)
                 try:
                     rows.add(db, form, given)
@@ -129,8 +128,7 @@ def keep(shell, rows: Rows) -> None:
     @app.post(f"{rows.path}/{{row_id}}")
     async def change(request: Request, row_id: RowId):
         with shell.scoped(request) as (ctx, db):
-            await auth.verify_csrf(request, db)
-            require_write(ctx)
+            await allow_write(request, ctx, db)
             form, row, given = await request.form(), found(db, row_id), rows.given(db, ctx)
             try:
                 rows.change(db, row, form, given)
@@ -141,8 +139,7 @@ def keep(shell, rows: Rows) -> None:
     @app.post(f"{rows.path}/{{row_id}}/remove")
     async def remove(request: Request, row_id: RowId):
         with shell.scoped(request) as (ctx, db):
-            await auth.verify_csrf(request, db)
-            require_write(ctx)
+            await allow_write(request, ctx, db)
             row = found(db, row_id)
             if rows.asks(row, rows.given(db, ctx)) is None:
                 raise HTTPException(400, f"{rows.called(row)} can't be removed here.")
