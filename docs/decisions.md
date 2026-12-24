@@ -37,3 +37,22 @@ bug, and is the only proof a public client has.
 tokens, verified by the code that verifies a provider's. A double that returned
 claims directly would agree an unsigned token was fine, which is the single
 thing these tests exist to catch.
+
+**7. The shell is here, as an extra.** Decision 1 kept accounts, tables and
+templates in the applications, and with one application that was right. The
+second copied them, and by the third the choice was between a fourth copy of a
+lockout and one shared one. It is a package of its own that nothing else here
+imports, and it declares its tables into the application's metadata rather than
+owning any, so an application that wants only the settings loader is not
+affected by it. [`what-belongs-here.md`](what-belongs-here.md) has the line.
+
+**8. The shell's tests ship with it.** Fixtures, repository checks and route
+walks are in `appcore.shell.testing` rather than copied into each application,
+for the reason in 6: copies would disagree, and a check added to one is a check
+the others do not have.
+
+**9. An application reads another through its public API, with a key.** Not
+through a shared database, and not through single sign-on: the first ties their
+migrations together, and the second is about people. A key is made by somebody
+who can already see the figures, does no more than they can, and can be revoked
+on its own.

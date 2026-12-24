@@ -58,7 +58,8 @@ authority a provider holds over a local login, which is exactly the kind of
 answer appcore may provide the mechanism for and must not choose.
 
 The tell: none of `models`, `User`, `Session` or any application's settings
-class appears anywhere in this repository.
+class appears in any of these modules. The one package where they do is the
+next section.
 
 ## What is here now
 
@@ -70,22 +71,55 @@ class appears anywhere in this repository.
 | `app` | FastAPI factory: templates, static files, health endpoints |
 | `oidc` | The protocol, and nothing beyond it |
 | `testing` | A provider that really signs, for testing federation |
+| `shell` | The exception: see below |
+
+## The shell
+
+`appcore.shell` is a whole application with nothing in it: accounts, tenancy,
+sign-in, the settings page, the setup wizard, the top bar, the stylesheet. Four
+applications in one suite are meant to look and work the same, and a household
+that has set one up should already know the other three. Copied, those pages
+would drift, and the parts nobody looks at (a lockout, a CSRF check, a tenancy
+filter) would drift first.
+
+It is an **extra**, `appcore[shell]`, and nothing outside it imports it. The
+line still holds, and the shell is written to it: it does not know what the
+application is *for*. An application hands it a noun ("garden", "plan"), a mark,
+its places, its settings and its features, and the shell never learns what any
+of them mean.
+
+What goes in the shell:
+
+- something every application in the suite shows or does **the same way**, and
+  that a person would notice being different;
+- the checks each of them should run on itself (`shell.testing`).
+
+What stays in the application, however similar it looks: its tables, its
+figures, its words, and any page about what the application is for. The bar is
+the same as everywhere else on this page: the *same thing*, not two things that
+look alike today.
+
+[`shell.md`](shell.md) is how to build on it.
 
 ## Things that look shared and are not
 
-**Authentication.** Sessions, passwords, CSRF, lockout and second factors live
-in the application. They are inseparable from its user model, its tables and
-its idea of a tenant. Only the *protocol* half of federation is portable — and
-notice that even there, the account-linking half stayed behind.
+These are about the rest of appcore, which an application with its own accounts
+can use as it is.
 
-**Anything with a table.** A model here would mean an application inheriting a
-migration it did not write, into a database it owns. If two applications need
-the same table, they can each write it; a diverging column is a smaller problem
-than a shared migration history.
+**Authentication.** Sessions, passwords, CSRF, lockout and second factors are
+inseparable from a user model, its tables and an idea of a tenant. So they are
+the shell's, which has all three, and never the core's. Only the *protocol* half
+of federation is portable on its own.
 
-**Anything user-facing.** Templates, copy, navigation and styling belong to the
-application. A shared component would have to be configurable enough to suit
-every consumer, at which point it is harder to use than writing it twice.
+**Anything with a table.** The shell declares its tables into the application's
+own metadata, and the application writes the migration: there is no shared
+migration history to inherit. A column added here is a migration in every
+application that moves its pin, so it is worth a great deal more thought than
+one added there.
+
+**Anything user-facing.** The shell's pages are the ones every application has
+word for word. A component that would have to be configured to suit each of them
+is harder to use than writing it twice.
 
 **Anything with a policy in it.** "Who may sign in", "how long a session
 lasts", "what counts as activity" are decisions an application makes about its
