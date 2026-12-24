@@ -312,3 +312,14 @@ def test_a_program_in_no_garden_is_told_so_in_json(sign_in, people, session_fact
     answer = browser.get("/", headers={"accept": "application/json"})
     assert answer.status_code == 403
     assert "Start a garden" not in answer.text
+
+
+def test_the_stand_in_an_app_tests_with(others, people, session_factory):
+    others.answers["nursery/seedlings"] = {"seedlings": [{"name": "leek"}]}
+    others.connect("nursery", people.tenant, to=7)
+    assert others.sync("nursery", people.tenant) is None
+    assert others.asked == ["nursery/seedlings?shop=7"]
+    assert grown(session_factory) == ["leek"]
+
+    del others.answers["nursery/seedlings"]
+    assert "doesn't offer /seedlings" in others.sync("nursery", people.tenant)

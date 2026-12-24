@@ -10,6 +10,8 @@ viewer may use; the routes and their fields are read from the app.
     test_a_viewer_is_offered_nothing_they_would_be_refused = WALK.offers()
     test_nothing_is_written_without_the_token = WALK.tokens()
     test_each_right_is_refused_to_the_role_just_below_it = WALK.rights()
+    test_what_is_kept_is_published_or_says_why_not = WALK.published(
+        {"bed.name": "beds[].name"}, {"plant": "The catalogue, which is everybody's."})
     test_hostile_input_breaks_nothing = WALK.hostile()      # -m hostile
     test_no_page_has_a_layout_fault = WALK.layout()         # -m visual
 
@@ -340,6 +342,26 @@ class Walk:
 
         return test
 
+    def published(self, where: dict[str, str], withheld: dict[str, str]):
+        """Everything the app keeps is on its API, or says why not.
+
+        `where` is the field that carries a column ("bed.name": "beds[].name"),
+        checked against what the API answers: a rename on one side then fails here,
+        and not in somebody's script. `withheld` is a column or a whole table, and
+        the reason. A new column fails until somebody decides."""
+        found = [route for route in self.routes()
+                 if method(route) == "GET" and route.path.startswith("/api/")]
+        assert found, "the app has no API to publish on"
+
+        def test(shell, people, session_factory, sign_in):
+            world, seen = self.world(None, shell, people, session_factory, sign_in), set()
+            for route in found:
+                values = self.careful(route, self.furnished(session_factory, world.tenant))
+                seen |= fields_in(self.send(world, route, values).json())
+            assert unpublished(kept_columns(), seen, where, withheld) == []
+
+        return test
+
     def hostile(self):
         """Nothing a form cannot send breaks the app, or is stored where the
         other database would refuse it."""
@@ -494,6 +516,58 @@ def everything(session_factory) -> dict:
 def _address(path: str) -> re.Pattern:
     """A route's path, as the addresses a page can write for it."""
     return re.compile("^" + re.sub(r"\\\{[^}]+\\\}", "[^/?#]+", re.escape(path)) + "(?:[?#].*)?$")
+
+
+# --------------------------------------------------------------------------- #
+# What is kept, and what the API says of it
+# --------------------------------------------------------------------------- #
+
+def kept_columns() -> set[str]:
+    """Every column the app itself declared: its own tables', and what it added to
+    the tenant and to the person. The shell's are the same in every app, and an
+    owner's id on a row is whoever the key belongs to."""
+    def ours(kind: type) -> bool:
+        return not kind.__module__.startswith(("appcore.", "sqlalchemy.", "builtins"))
+
+    found = {f"{mapper.local_table.name}.{column.name}"
+             for mapper in Base.registry.mappers if ours(mapper.class_)
+             for column in mapper.local_table.columns if column.name != f"{t.name}_id"}
+    for model in (t.Tenant, t.User):
+        found |= {f"{model.__tablename__}.{name}" for base in model.__mro__ if ours(base)
+                  for name in getattr(base, "__annotations__", {})}
+    return found
+
+
+def fields_in(answer, at: str = "") -> set[str]:
+    """The path of every field in a JSON answer, with a list's items as `[]`."""
+    found: set[str] = set()
+    if isinstance(answer, dict):
+        for name, value in answer.items():
+            path = f"{at}.{name}" if at else name
+            found |= {path} | fields_in(value, path)
+    elif isinstance(answer, list):
+        for one in answer:
+            found |= fields_in(one, f"{at}[]")
+    return found
+
+
+def unpublished(kept: set[str], seen: set[str], where: dict[str, str],
+                withheld: dict[str, str]) -> list[str]:
+    """What is wrong between a list of columns and what the API said."""
+    tables = {one.split(".")[0] for one in kept}
+    said = {one for one in kept if one in where or one in withheld
+            or one.split(".")[0] in withheld}
+    return [
+        *(f"{one}: say where it is published, or why it is withheld"
+          for one in sorted(kept - said)),
+        *(f"{one}: published and withheld" for one in sorted(set(where) & set(withheld))),
+        *(f"{one}: no such column any more"
+          for one in sorted((set(where) | set(withheld)) - kept - tables)),
+        *(f"{column}: the API has no {field}"
+          for column, field in sorted(where.items()) if field not in seen),
+        # "Internal" is how a list like this becomes a place to silence a test.
+        *(f"{one}: say why, and not what" for one, why in sorted(withheld.items())
+          if len(why) < 25)]
 
 
 class _Offers(HTMLParser):

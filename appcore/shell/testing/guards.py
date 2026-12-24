@@ -425,6 +425,23 @@ def test_every_page_asks_who_is_there(guarded):
     assert unguarded_pages(guarded.shell) == []
 
 
+def unlisted_endpoints(shell, listed: str) -> list[str]:
+    """What a key can call that the profile page, where the key is made, does not
+    say. An id in an address is listed as any one of them: `/fy/2026`."""
+    found = []
+    for route in all_routes(shell.app):
+        if route.path.startswith("/api/"):
+            address = re.sub(r"\\\{[^}]+\\\}", r"[^\\s/?]+", re.escape(route.path))
+            found += [f"{method} {route.path}" for method in sorted(route.methods - {"HEAD"})
+                      if not re.search(rf"^{method}\s+{address}(?=[\s?]|$)", listed, re.M)]
+    return sorted(found)
+
+
+def test_the_profile_page_lists_every_endpoint(guarded):
+    listed = guarded.shell.templates.env.get_template("_endpoints.html").render()
+    assert unlisted_endpoints(guarded.shell, listed) == []
+
+
 # --------------------------------------------------------------------------- #
 # Templates
 # --------------------------------------------------------------------------- #
@@ -432,8 +449,9 @@ def test_every_page_asks_who_is_there(guarded):
 DESTROYS = re.compile(r"/(delete|remove|revoke|unlink|disconnect)\b")
 
 
-def template_problems(name: str, text: str) -> list[str]:
-    """What has gone wrong in a template before, wherever it is found again."""
+def template_problems(name: str, text: str, elsewhere: str = "") -> list[str]:
+    """What has gone wrong in a template before, wherever it is found again.
+    `elsewhere` is the other templates, one of which may hold a form's button."""
     problems = []
     if re.search(r"<a\b[^>]*>\s*<button", text):
         problems.append("a button inside a link: two tab stops, and two styles to disagree")
@@ -454,7 +472,8 @@ def template_problems(name: str, text: str) -> list[str]:
             named = re.search(r'\bid="([^"]+)"', form[:form.index(">")])
             pressed = re.findall(r"<button\b[^>]*>", form)
             if named:                    # a button elsewhere can submit it, by its name
-                pressed += re.findall(rf'<button\b[^>]*\bform="{named[1]}"[^>]*>', text)
+                pressed += re.findall(rf'<button\b[^>]*\bform="{named[1]}"[^>]*>',
+                                      text + elsewhere)
             pressed = [one for one in pressed if 'type="button"' not in one]
             if not pressed or any("danger" not in one for one in pressed):
                 problems.append(f"it destroys something and its button is not red: {where[1]}")
@@ -464,8 +483,20 @@ def template_problems(name: str, text: str) -> list[str]:
     return [f"{name}: {one}" for one in problems]
 
 
+SHELL_TEMPLATES = Path(__file__).parents[1] / "templates"
+
+
+def problems_in(*folders: Path) -> list[str]:
+    """What is wrong in the first folder's templates, the others' being there to
+    be included."""
+    found = {path: path.read_text(encoding="utf-8")
+             for folder in folders for path in sorted(folder.rglob("*.html"))}
+    mine = [path for path in found if path.is_relative_to(folders[0])]
+    assert mine, "no template was found to check"
+    every = "\n".join(found.values())
+    return [problem for path in mine
+            for problem in template_problems(path.name, found[path], every)]
+
+
 def test_no_template_has_what_went_wrong_before(guarded):
-    paths = sorted((guarded.app_dir / "templates").rglob("*.html"))
-    assert paths, "no template was found to check"
-    assert [problem for path in paths
-            for problem in template_problems(path.name, path.read_text(encoding="utf-8"))] == []
+    assert problems_in(guarded.app_dir / "templates", SHELL_TEMPLATES) == []
