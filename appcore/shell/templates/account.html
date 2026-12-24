@@ -188,6 +188,12 @@
             {% endif %}</td>
       </tr>
       <tr>
+        <th scope="row">Recovery codes</th>
+        <td>{% if recovery_left %}<span class="badge badge-on">{{ recovery_left }} left</span>
+            {% else %}<span class="badge badge-off">None left</span>{% endif %}</td>
+        <td><button type="button" class="secondary" data-opens="codesdialog">New codes</button></td>
+      </tr>
+      <tr>
         <th scope="row">Passkeys</th>
         <td>{% if passkeys %}<span class="badge badge-on">On</span>
             {% elif passkeys_usable %}<span class="badge badge-off">Off</span>
@@ -342,11 +348,14 @@ request: ?{{ words.param }}=&lt;id&gt;</pre>
   {% with in_dialog = True %}{% include "_password_form.html" %}{% endwith %}
 </dialog>
 
+<dialog id="codesdialog">
+  <h2>New recovery codes</h2>
+  {% with in_dialog = True %}{% include "_codes_form.html" %}{% endwith %}
+</dialog>
+
 {% if totp_enabled %}
 <dialog id="twofactoroffdialog">
   <h2>Turn off two-factor</h2>
-  <p class="note">You have <strong>{{ recovery_left }}</strong> recovery
-  code{{ '' if recovery_left == 1 else 's' }} left.</p>
   {% with in_dialog = True %}{% include "_twofactor_disable.html" %}{% endwith %}
 </dialog>
 {% elif enrol %}
@@ -412,6 +421,10 @@ request: ?{{ words.param }}=&lt;id&gt;</pre>
   <section class="narrow">
     <h2>Change password</h2>
     {% include "_password_form.html" %}
+  </section>
+  <section class="narrow">
+    <h2>New recovery codes</h2>
+    {% include "_codes_form.html" %}
   </section>
   <section class="narrow">
     <h2>Two-factor authentication</h2>

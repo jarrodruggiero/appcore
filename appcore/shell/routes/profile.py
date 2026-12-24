@@ -47,11 +47,18 @@ def enrolment(shell, db: DbSession, user) -> dict:
             "qr": twofactor.qr_svg(twofactor.provisioning_uri(secret, user.email, shell.name))}
 
 
+def asks_for_password(user) -> bool:
+    """Whether new recovery codes need the password. Not the first list, which
+    the banner offers, nor for somebody who has no password to give."""
+    return bool(user.recovery_codes_seen_at and user.password_hash)
+
+
 def twofactor_context(shell, db: DbSession, user) -> dict:
     on = twofactor.is_enabled(user)
     return {
         "totp_enabled": on,
-        "recovery_left": twofactor.remaining_recovery_codes(db, user) if on else 0,
+        "recovery_left": twofactor.remaining_recovery_codes(db, user),
+        "codes_ask_password": asks_for_password(user),
         # The dialog on the profile page needs it up front; None once it is on,
         # which is what hides the "Set up" dialog entirely.
         "enrol": None if on else enrolment(shell, db, user),
@@ -318,7 +325,7 @@ def add(shell) -> None:
         return shell.redirect(back_to_referer(request))
 
     @app.post("/profile/recovery")
-    async def account_recovery_codes(request: Request):
+    async def account_recovery_codes(request: Request, password: str = Form("")):
         """Issue a fresh set of recovery codes and show them once.
 
         Always a REGENERATION, never a re-display. They are stored hashed, so the
@@ -329,9 +336,15 @@ def add(shell) -> None:
         A POST rather than a GET because it changes state, and because a link
         that silently invalidated somebody's printed codes on hover-preview would
         be a poor thing to have built.
+
+        A code stands in for the password, so a list after the first asks for
+        it: a browser somebody left open must not become the account.
         """
         with shell.scoped(request) as (ctx, db):
             await auth.verify_csrf(request, db)
+            if asks_for_password(ctx.user) and not await asyncio.to_thread(
+                    auth.verify_password, ctx.user.password_hash, password):
+                return shell.redirect("/profile?error=password")
             codes = twofactor.generate_recovery_codes(db, ctx.user)
             ctx.user.recovery_codes_seen_at = dt.datetime.now(dt.timezone.utc)
             db.flush()
