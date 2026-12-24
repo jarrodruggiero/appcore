@@ -1,9 +1,10 @@
 # Lint and test on every push and pull request.
 #
-# This is a library: it has no database of its own, no browser to drive and no
-# image to build, so the matrix is only the Python versions the package claims
-# to support. The two-way part — running the applications' suites against a
-# change here — is a separate workflow, added when the first consumer pins it.
+# This is a library, so there is no image to build and the matrix is the Python
+# versions the package claims to support. The shell has a database and pages, so
+# its tests also run on Postgres, in a browser, and against input no form could
+# send. Running the applications' suites against a change here is a separate
+# workflow (consumers.yml).
 name: CI
 
 on:
@@ -59,4 +60,45 @@ jobs:
         run: uv sync --dev
 
       - name: Test (python ${{ matrix.python }})
-        run: uv run pytest
+        run: uv run pytest -n auto
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: appcore_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --dev
+      # One database, so one process.
+      - name: Test the shell on Postgres
+        run: uv run pytest tests/shell
+        env:
+          APPCORE_TEST_DB: postgres
+          PGHOST: localhost
+          PGDATABASE: appcore_test
+
+  slow:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [hostile, visual]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --dev
+      - name: Test (${{ matrix.kind }})
+        run: uv run pytest tests/shell -m ${{ matrix.kind }} -n auto
