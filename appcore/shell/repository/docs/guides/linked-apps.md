@@ -21,8 +21,8 @@ it twice.
 [% endfor %]
     ```
 
-2. **Make a key in the other app:** Profile → API keys → Create key, with read
-   only access.
+2. **Make a key in the other app:** from the menu under your name, **Settings →
+   API keys → Create key**, read only.
 3. **Paste it** in [[ app ]], under **Admin → Linked apps**. If the key reaches more
    than one [[ siblings | map(attribute="noun") | join(" or ") ]], you are asked which to read.
 

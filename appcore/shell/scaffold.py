@@ -1,8 +1,8 @@
 """The files every app's repository has, written from one place.
 
-The workflows that call the suite's CI, the guides that say the same thing in
-every app (setting it up, invitations, single sign-on, running it, the security
-model), the icon. An app writes them with
+The workflows that call the suite's CI, the annotated config.yaml, the guides that
+say the same thing in every app (setting it up, invitations, single sign-on,
+running it, the security model), the icon. An app writes them with
 
     python -m appcore.shell.scaffold app.main:shell
 
@@ -25,7 +25,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from . import branding
+from . import branding, configfile
 
 TEMPLATES = Path(__file__).parent / "repository"
 
@@ -45,6 +45,23 @@ def _where(template: str) -> str:
                     for part in template.split("/"))
 
 
+def _own_settings(shell) -> dict[str, list[tuple[str, str, str]]]:
+    """The settings this app has and no other does, by the heading they are under:
+    each one's key, its default as YAML writes it, and what the page says of it."""
+    found: dict[str, list[tuple[str, str, str]]] = {}
+    defaults = type(shell.settings).model_construct()
+    for one in shell.config.options:
+        if one in configfile.SHARED or one.path[0] in ("features", "links"):
+            continue
+        *under, key = one.path
+        value = defaults
+        for part in one.path:
+            value = getattr(value, part)
+        said = "" if value is None else " " + yaml.safe_dump(value).partition("\n")[0]
+        found.setdefault(".".join(under), []).append((key, said, one.blurb))
+    return found
+
+
 def _words(shell, root: Path) -> dict:
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     compose = yaml.safe_load(
@@ -53,21 +70,23 @@ def _words(shell, root: Path) -> dict:
     return {
         "app": shell.name, "key": shell.key, "words": shell.words,
         "steps": shell.wizard.steps,
-        "features": [one.name for one in shell.features.all],
-        "siblings": list(shell.siblings.values()),
+        "features": list(shell.features.all),
+        "siblings": list(shell.siblings.values()), "own": _own_settings(shell),
         "repo": repo, "image": repo.replace("https://github.com/", "ghcr.io/"),
         # The revision the app pins, so its CI and its library move together.
         "appcore": project["tool"]["uv"]["sources"]["appcore"]["rev"],
         # What somebody running it from the compose file would open.
         "port": str(compose["services"]["app"]["ports"][0]).split(":")[0],
-        "config": (root / "config.yaml").read_text(encoding="utf-8").strip(),
     }
 
 
 def files(shell, root: Path) -> dict[str, str]:
     """What each shared file should hold, by its path in the repository."""
     words = _words(shell, root)
-    found = {"app/static/icon.svg": shell.brand.icon_svg()}
+    # First, because the page about settings shows all of it.
+    config = _env.get_template("config.yaml").render(words)
+    words["config"] = config.strip()
+    found = {"app/static/icon.svg": shell.brand.icon_svg(), "config.yaml": config}
     for page in sorted(TEMPLATES.rglob("*")):
         template = page.relative_to(TEMPLATES).as_posix()
         if page.is_dir() or (template.endswith("linked-apps.md") and not shell.siblings):

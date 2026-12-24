@@ -60,7 +60,9 @@ def as_it_started(session_factory, user_id: int) -> None:
 
 class Shells(Walk):
     def routes(self):
-        return [one for one in super().routes() if one.endpoint.__module__.startswith("appcore.")]
+        """A list's are the app's that made it, and walked with that app's."""
+        return [one for one in super().routes() if one.endpoint.__module__.startswith("appcore.")
+                and not hasattr(one.endpoint, "rows")]
 
     def world(self, route, shell, people, session_factory, sign_in, role="owner"):
         path = route.path if route else ""

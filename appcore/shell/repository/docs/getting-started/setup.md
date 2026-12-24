@@ -5,7 +5,7 @@
   "recovery": "how you get back in if you lose your password or your second factor. Save them before going on: they are not shown again.",
   "2fa": "a QR to scan, if you ticked it on the account step. It can also be turned on later from your profile, along with passkeys, which need HTTPS.",
   "tenant": "its name, and your timezone (it can read that from your browser).",
-  "features": "the parts you can leave out: " ~ features | join(", ") ~ ". Switching one off later hides it and deletes nothing.",
+  "features": "the parts you can leave out: " ~ features | map(attribute="name") | join(", ") ~ ". Switching one off later hides it and deletes nothing.",
   "environment": "the address people use, your reverse proxy" ~ (", and where " ~ siblings | map(attribute="name") | join(" and ") ~ (" are" if siblings | length > 1 else " is") if siblings else "") ~ ". All optional.",
   "finish": "it shows you the configuration before writing it, and says which settings need a restart.",
 } %]

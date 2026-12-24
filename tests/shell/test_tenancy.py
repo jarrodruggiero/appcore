@@ -222,7 +222,7 @@ def test_the_sweep_finds_a_table_nobody_registered():
 def test_every_table_with_a_tenants_id_is_scoped_or_says_why_not():
     tables = list(Base.metadata.tables.values())
     scoped = {model.__table__.name for model in t.scoped_models}
-    assert scoped == {"bed", "planting", "seedling", "link"}
+    assert scoped == {"bed", "harvest", "planting", "seedling", "link"}
     assert _unaccounted(tables, scoped, UNSCOPED) == set()
     stale = set(UNSCOPED) - {table.name for table in tables if "garden_id" in table.c}
     assert not stale, f"listed as unscoped, with no garden_id: {stale}"

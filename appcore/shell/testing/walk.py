@@ -457,7 +457,7 @@ class Walk:
 
 
 # Role checks, by the name a handler calls them.
-RIGHTS = {"require_write", "require_owner", "require_admin"}
+RIGHTS = {"allow_write", "require_write", "require_owner", "require_admin"}
 
 
 def method(route) -> str:

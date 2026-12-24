@@ -22,11 +22,14 @@ from __future__ import annotations
 import ast
 import inspect
 import re
+import runpy
+import sys
 import textwrap
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
 import yaml
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -35,7 +38,7 @@ from pydantic import BaseModel
 from appcore import Base
 from appcore.config import DatabaseSettings
 
-from .. import configfile
+from .. import configfile, recover
 from ..settings import Block
 from ..shell import PUBLIC_PATHS, PUBLIC_PREFIXES, Shell
 from ..tables import t
@@ -281,20 +284,37 @@ def test_a_heading_with_nothing_under_it_means_its_defaults(guarded):
     assert fragile_blocks(_settings_model(guarded)) == [], "make these a `settings.Block`"
 
 
+# What no app's file has a line for, and what every app's shows an example of
+# because the default is nothing and an empty line says nothing.
+UNDOCUMENTED = {"database.password": "the environment's: the file says so instead"}
+_YOURS = "nothing until somebody names their own"
+EXAMPLES = {
+    "database.host": "the default is a name inside one kind of cluster",
+    **{f"database.{key}": _YOURS for key in ("name", "user")},
+    "auth.cookie_name": "worked out from the app's own name",
+    **{f"auth.webauthn.{key}": _YOURS for key in ("rp_id", "rp_name")},
+    **{f"auth.oidc.{key}": _YOURS for key in (
+        "issuer", "client_id", "client_secret", "redirect_uri")},
+}
+
+
 def test_every_setting_is_in_the_shipped_config_or_says_why_not(guarded):
     """It works without: it has a default. So the only way to find out it exists
     would be to read the source."""
     known, written = leaf_settings(_settings_model(guarded)), _config(guarded)
-    missing = [one for one in known if one not in written and one not in guarded.undocumented]
+    excused = {**UNDOCUMENTED, **guarded.undocumented}
+    missing = [one for one in known if one not in written and one not in excused]
     assert missing == [], "add these to config.yaml, commented out at their defaults"
-    assert sorted(set(guarded.undocumented) - set(known)) == [], "no longer settings"
+    assert sorted(set(excused) - set(known)) == [], "no longer settings"
 
 
 def test_every_default_the_shipped_config_writes_down_is_the_default(guarded):
     defaults = _settings_model(guarded).model_construct()
+    examples = {**EXAMPLES, **guarded.examples,
+                **{f"links.{key}": _YOURS for key in guarded.shell.siblings}}
     wrong, compared = {}, 0
     for path, (commented, value) in _config(guarded).items():
-        if not commented or value is None or path in guarded.examples:
+        if not commented or value is None or path in examples:
             continue
         actual = defaults
         for part in path.split("."):
@@ -375,7 +395,8 @@ def test_the_migrations_build_what_the_models_describe(guarded, session_factory)
 # Each refuses the request unless something proves it genuine: a session's token,
 # the one the sign-in pages carry before there is a session, a provider's
 # signature, an API key, or the first-run wizard, which checks its own.
-PROOFS = {"verify_csrf", "verify_pre_auth_csrf", "verify_logout_token", "api_session", "step"}
+PROOFS = {"verify_csrf", "allow_write", "verify_pre_auth_csrf", "verify_logout_token",
+          "api_session", "step"}
 
 
 def calls(handler) -> set[str]:
@@ -500,3 +521,19 @@ def problems_in(*folders: Path) -> list[str]:
 
 def test_no_template_has_what_went_wrong_before(guarded):
     assert problems_in(guarded.app_dir / "templates", SHELL_TEMPLATES) == []
+
+
+# --------------------------------------------------------------------------- #
+# The way back in
+# --------------------------------------------------------------------------- #
+
+def test_a_locked_out_administrator_has_a_way_back_in(guarded, session_factory, monkeypatch,
+                                                      capsys):
+    """`python -m app.recover`, which the docs name and nobody runs until the day it
+    has to work. Refused here, because a refusal that exits 0 reads as done."""
+    monkeypatch.setattr(recover, "make_session_factory", lambda _database: session_factory)
+    monkeypatch.setattr(sys, "argv", ["recover", "--email", "nobody@example.com", "--clear-2fa"])
+    with pytest.raises(SystemExit) as done:
+        runpy.run_module(f"{guarded.app_dir.name}.recover", run_name="__main__")
+    assert done.value.code == 1
+    assert "No account with email 'nobody@example.com'" in capsys.readouterr().err
