@@ -23,16 +23,18 @@ import tomllib
 from pathlib import Path
 
 import yaml
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from . import branding, configfile
 
 TEMPLATES = Path(__file__).parent / "repository"
 
-# The files are markdown and GitHub's YAML, where `{{ … }}` is already taken.
+# The files are markdown and GitHub's YAML, where `{{ … }}` is already taken, and
+# where escaping would be a mistake: only a name ending in .html or .xml gets it.
 # An unknown word is an error: a page with a hole in it reads as finished.
 _env = Environment(
-    loader=FileSystemLoader(TEMPLATES), undefined=StrictUndefined, autoescape=False,
+    loader=FileSystemLoader(TEMPLATES), undefined=StrictUndefined,
+    autoescape=select_autoescape(),
     variable_start_string="[[", variable_end_string="]]",
     block_start_string="[%", block_end_string="%]",
     comment_start_string="[!#", comment_end_string="#!]",
