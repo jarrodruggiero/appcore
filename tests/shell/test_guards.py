@@ -175,6 +175,7 @@ def test_a_page_that_never_asks_who_is_there_is_found():
     ('<button class="secondary danger">Go</button>', "at once"),
     ('<div class="commitbar"><button>Go</button> <a class="wide" href="/x">Cancel</a></div>',
      "among the buttons"),
+    ("<td>{{ key.last_used_at.strftime('%d %b %H:%M') if key.last_used_at }}</td>", "in UTC"),
 ])
 def test_what_went_wrong_in_a_template_before_is_found(template, says):
     assert says in template_problems("t.html", template)[0]
@@ -184,7 +185,8 @@ def test_an_ordinary_template_is_left_alone():
     assert template_problems("t.html", """{% block title %}{{ name }}{% endblock %}
         <a class="button" href="/x">Go</a> {{ cash(s) }} <p>Or <a href="/y">sign in</a>.</p>
         <div class="commitbar"><a class="wide button secondary" href="/x">Cancel</a></div>
-        <form method="post" action="/x"><input name="_csrf" value="{{ t }}"></form>""") == []
+        <form method="post" action="/x"><input name="_csrf" value="{{ t }}"></form>
+        <td>{{ row.last_used.strftime('%d %b %H:%M') }}</td>""") == []
 
 
 def test_an_endpoint_nobody_was_told_of_is_found(app_shell):

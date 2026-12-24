@@ -473,6 +473,8 @@ def template_problems(name: str, text: str, elsewhere: str = "") -> list[str]:
     for title in re.findall(r"{%-?\s*block title\s*-?%}(.*?){%", text, re.S):
         if "<" in title:
             problems.append(f"markup in the title: {title[:60]}")
+    for kept in re.findall(r"\w+_at\.strftime", text):
+        problems.append(f"a time as it is kept, in UTC: show `clock.local` of it: {kept}")
     if re.search(r"\w\(s\)", re.sub(r"{[{%].*?[}%]}", "", text, flags=re.S)):
         problems.append("a noun written with (s): use the `plural` filter")
     for form in re.findall(r"<form\b[^>]*method=\"post\"[^>]*>.*?</form>", text, re.S | re.I):

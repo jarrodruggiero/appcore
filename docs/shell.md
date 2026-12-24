@@ -98,8 +98,12 @@ everywhere. In a table whose heading names the currency, `money` writes an amoun
 `whole_money` one to the dollar; anywhere else it is `cash` and `whole`, with the
 symbol. All four are blurred on a page left idle, and an amount written any other way
 goes through `covered` so that it is too. The walk refuses a page with one that isn't.
-A `<select data-shows-kinds>` shows only the fields marked
-with the kind chosen. The cell marked `words` says what a row is, with a `.sub` in it
+
+Times are kept in UTC. A page is given `clock.local` of one, and "today" is
+`clock.today()`: both go by the timezone in the settings.
+
+A `<select data-shows-kinds>` shows only the fields marked with the kind chosen. The
+cell marked `words` says what a row is, with a `.sub` in it
 on a second line. It wraps, so that the figures and buttons beside it stay on the screen.
 
 ## Charts

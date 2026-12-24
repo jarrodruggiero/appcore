@@ -12,9 +12,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
-from appcore.db import ensure_utc
-
-from .. import auth, invites, textfield, twofactor
+from .. import auth, clock, invites, textfield, twofactor
 from ..shell import require_owner
 from ..tables import MEMBER_ROLES, RowId, t
 from .common import (
@@ -62,7 +60,7 @@ def add(shell) -> None:
             "role_blurbs": words.role_blurbs,
             "invitations": [
                 {"id": row.id, "role": row.role, "state": invites.state(row),
-                 "created": ensure_utc(row.created_at)}
+                 "created": clock.local(row.created_at)}
                 for row in invites.outstanding(db, ctx.active_tenant_id)],
             # Shown once, straight after issuing: it is a credential, and the
             # database keeps only its hash.

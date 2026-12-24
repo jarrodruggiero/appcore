@@ -10,12 +10,15 @@ is "in the future", and a new financial year arrives a day late.
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import pytest
 from freezegun import freeze_time
 
-from appcore.shell import clock
+from appcore.shell import clock, federation, tenancy
 from appcore.shell.settings import DEFAULT_TIMEZONE
+from appcore.shell.tables import t
+from appcore.shell.testing import said
 
 # 2026-08-01 23:00 UTC is 2026-08-02 09:00 in Melbourne (AEST, +10). The two
 # calendars disagree about what day it is, which is the only interesting case.
@@ -72,10 +75,40 @@ def test_the_zone_is_configurable_not_hardcoded():
 
 
 # --------------------------------------------------------------------------- #
-# Settings
-# --------------------------------------------------------------------------- #
-
-# --------------------------------------------------------------------------- #
 # What it fixes
 # --------------------------------------------------------------------------- #
 
+@freeze_time(EARLY_MORNING_UTC)
+def test_a_page_shows_a_moment_on_the_apps_clock(
+        people, sign_in, session_factory, shell, monkeypatch):
+    """They are kept in UTC, and were shown in it too: the wrong time all day and the
+    wrong date all morning, on the page that asks whether a session is yours."""
+    monkeypatch.setattr(shell.settings.links, "nursery", "http://nursery.example.test")
+    monkeypatch.setattr(federation, "configured", lambda settings: True)
+    instant, theirs = dt.datetime.now(dt.timezone.utc), people.owner
+    with session_factory() as db:
+        tenancy.bind_unchecked(db, people.tenant)
+        db.add_all([
+            t.ApiKey(name="Kitchen", key_hash="k" * 64, prefix="gar_kitchen",
+                     created_by=theirs, last_used_at=instant),
+            t.WebauthnCredential(user_id=theirs, name="Laptop", credential_id="c", public_key="p",
+                                 rp_id="example.test", last_used_at=instant),
+            t.ExternalIdentity(user_id=theirs, issuer="https://id.example.test", subject="s"),
+            t.Invite(token_hash="i" * 64, tenant_id=people.tenant, role="viewer",
+                     created_by=theirs, expires_at=instant + dt.timedelta(days=7)),
+            t.Link(tenant_id=people.tenant, app="nursery", key="nur_key", remote_id=7,
+                   remote_name="Greenhouse", synced_at=instant),
+        ])
+        db.commit()
+    browser = sign_in(theirs)
+    shown = {page: re.findall(r"\d\d Aug(?: 2026)?(?: \d\d:\d\d)?", said(browser.get(page)))
+             for page in ("/profile", "/admin", "/admin/apps")}
+
+    assert shown == {
+        "/profile": ["02 Aug", "02 Aug 09:00",          # this session
+                     "02 Aug 2026 09:00",               # the key
+                     "02 Aug 2026", "02 Aug 2026",      # the passkey
+                     "02 Aug 2026"],                    # the sign-in elsewhere
+        "/admin": ["02 Aug 2026"],                      # the invitation
+        "/admin/apps": ["02 Aug 2026 09:00"],
+    }

@@ -14,9 +14,7 @@ from urllib.parse import quote_plus
 from fastapi import Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from appcore.db import ensure_utc
-
-from .. import auth, links
+from .. import auth, clock, links
 from ..shell import require_owner
 from ..tables import RowId, t
 
@@ -45,7 +43,7 @@ def add(shell) -> None:
                 "app": one,
                 "address": getattr(shell.settings.links, one.key),
                 "link": link,
-                "synced": ensure_utc(link.synced_at) if link and link.synced_at else None,
+                "synced": clock.local(link.synced_at) if link and link.synced_at else None,
                 "choices": choose[1] if choose and choose[0] == one.key else [],
             })
         return shell.render(request, ctx, "linked.html", {
