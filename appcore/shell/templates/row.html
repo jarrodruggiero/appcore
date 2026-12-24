@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% set heading = rows.called(row) if row else rows.add_label %}
+{% block title %}{{ heading }} — {{ app_name }}{% endblock %}
+{% block content %}
+<a class="backlink button secondary" href="{{ rows.listed_on }}">&larr; {{ rows.back_label or "Back" }}</a>
+<h1>{{ heading }}</h1>
+{% if error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
+{% include "_row_form.html" %}
+{% if asks %}
+{# Outside, and pointed at by the Remove button through `form=`: a form cannot
+   hold another. #}
+<form id="removerow" method="post" action="{{ rows.path }}/{{ row.id }}/remove" hidden
+      data-confirm="{{ asks }}">
+  <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+</form>
+{% endif %}
+{% if row and rows.after %}{% include rows.after %}{% endif %}
+{% endblock %}

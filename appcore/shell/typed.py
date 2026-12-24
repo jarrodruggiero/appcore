@@ -39,7 +39,7 @@ def figure(text, column, name: str, *, least=None, most=None) -> Decimal | None:
         return None
     if _GROUPED.fullmatch(raw):
         raw = raw.replace(",", "")
-    value = money.parse(raw, column, name)
+    value = money.parse(raw, column, name, typed=str(text))
     _between(value, name, least, most)
     return value
 

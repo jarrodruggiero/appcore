@@ -60,6 +60,7 @@ from . import (
     navigation,
     submissions,
     theming,
+    typed,
 )
 from .database import Database
 from .features import Features
@@ -335,6 +336,8 @@ class Shell:
         env.filters.update({
             "trend": trend, "arrow": arrow, "plural": plural, "money": money_html,
             "cash": cash_html, "whole": whole_html, "money_plain": money.plain,
+            # A figure as it goes back in its box, and a date as it is written.
+            "shown": typed.shown, "said": typed.said,
             # Signed, as a change is, but no change has no sign.
             "pct": lambda v: ("—" if v is None else "0.00%" if v == 0 else f"{v * 100:+.2f}%"),
         })

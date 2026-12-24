@@ -1,0 +1,17 @@
+{# One row's form, in a dialog or on its own page: rows.py. The app's template is
+   the fields; the token, the buttons and what a repeated press does are here. #}
+<form class="panel narrow" method="post" autocomplete="off"
+      action="{{ rows.path }}{% if row %}/{{ row.id }}{% endif %}">
+  <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+  {% if not row %}<input type="hidden" name="submission" value="{{ submission_id() }}">{% endif %}
+  {% include rows.form %}
+  <div class="commitbar">
+    <button type="submit">Save</button>
+    {% if in_dialog %}
+    <button type="button" class="secondary" data-close-dialog>Cancel</button>
+    {% else %}
+    <a class="button secondary" href="{{ rows.listed_on }}">Cancel</a>
+    {% endif %}
+    {% if asks %}<button type="submit" form="removerow" class="danger apart">Remove</button>{% endif %}
+  </div>
+</form>

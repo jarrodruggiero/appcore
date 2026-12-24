@@ -3,7 +3,10 @@ catalogue of plants is everybody's."""
 
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, String
+import datetime as dt
+from decimal import Decimal
+
+from sqlalchemy import Date, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from appcore import Base
@@ -31,6 +34,15 @@ class Bed(tables.Scoped, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(40))
+
+
+class Harvest(tables.Scoped, Base):
+    __tablename__ = "harvest"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    what: Mapped[str] = mapped_column(String(40))
+    picked: Mapped[dt.date] = mapped_column(Date)
+    kilos: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
 
 
 class Planting(tables.Scoped, Base):
