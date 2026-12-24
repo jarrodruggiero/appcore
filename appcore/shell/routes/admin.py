@@ -238,10 +238,14 @@ def add(shell) -> None:
                 if raw is None and option.kind != "bool":
                     continue
                 try:
-                    values[option.name] = configfile.coerce(
-                        option, raw if isinstance(raw, str) else "")
+                    value = configfile.coerce(option, raw if isinstance(raw, str) else "")
                 except ValueError as exc:
                     problems.append(str(exc))
+                else:
+                    # A browser sends the whole page. In the file a default is a comment
+                    # and a line is a decision, so only a change is written down.
+                    if value != configfile.effective(settings, option):
+                        values[option.name] = value
             if problems:
                 return settings_page(request, ctx, error=" ".join(problems))
 
