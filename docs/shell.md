@@ -161,7 +161,9 @@ workflows.
 - `shell.testing.walk` visits every route, as an owner, a member, a viewer and
   nobody: that pages open, that a viewer changes nothing and is offered nothing
   they would be refused, that nothing is written without the token, that no input
-  breaks anything, and that what is kept is on the API or says why it isn't.
+  breaks anything, and that what is kept is on the API or says why it isn't. A
+  handler that reads its form itself lists the fields in `by_hand`, and the walk
+  stops until it does.
 - `shell.testing.browser` measures pages in a real browser at two widths.
 
 ```python
@@ -175,7 +177,8 @@ def guarded(app_shell):
 ```
 
 Each guard is shown the thing it refuses in `tests/shell/test_guards.py`. The
-shell's own routes are walked there too, so an application only walks its own.
+shell's own routes are walked there too, so an application only walks its own, and
+the fields it adds to a tenant's settings.
 
 [`testing.md`](testing.md) and [`style.md`](style.md) are for people working on
 any of the applications. Theirs link to these.

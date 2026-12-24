@@ -83,6 +83,10 @@ HOSTILE_JSON: dict[str, Any] = {
 }
 
 
+# The shell's routes that an app's own settings on a tenant are saved by.
+TENANT_FORMS = ("/setup/first", "/admin")
+
+
 @dataclass(frozen=True)
 class Field:
     name: str
@@ -100,7 +104,8 @@ class Walk:
     # A careful value for a field: by name, or by "/path name" for one route's. A
     # function is given a number that is new each time; None leaves the field out.
     values: dict[str, Any] = field(default_factory=dict)
-    # Fields a handler reads off the request itself, which FastAPI cannot list.
+    # Fields nothing here can find: a handler reads its form itself, or a template
+    # makes up their names. A route like that with none listed is an error.
     by_hand: dict[str, list[Field]] = field(default_factory=dict)
     files: dict[str, tuple] = field(default_factory=dict)
     # Routes that write and that a viewer may use, and why.
@@ -154,14 +159,28 @@ class Walk:
         if route.path.startswith("/api/"):
             # Which tenant: read by `auth.api_session`, for every one of them.
             out.append(Field(self.shell.words.param, "query"))
-        rows = getattr(route.endpoint, "rows", None)
-        if rows and method(route) != "GET" and not route.path.endswith("/remove"):
-            # A list's form is one template, so its fields are what is in it.
+        # Some forms are one template, so their fields are what is in it. Other
+        # handlers read a form themselves, and what they read is not to be seen.
+        rows, form, unread = getattr(route.endpoint, "rows", None), "", ""
+        if method(route) != "GET":
+            if rows:
+                form = "" if route.path.endswith("/remove") else rows.form
+            elif route.path in TENANT_FORMS:
+                form = "_tenant_fields.html" if self.shell.tenant_form else ""
+            elif "request.form()" in inspect.getsource(route.endpoint):
+                unread = "it reads its form itself"
+        if form:
             env = self.shell.templates.env
-            source = env.loader.get_source(env, rows.form)[0]
+            source = env.loader.get_source(env, form)[0]
             out += [Field(name, "form")
                     for name in dict.fromkeys(re.findall(r'\bname="(\w+)"', source))]
-        return out + self.by_hand.get(route.path, [])
+            if re.search(r'\bname="[^"]*\{\{', source):
+                unread = f"{form} makes up the names of some of its fields"
+        by_hand = self.by_hand.get(route.path, [])
+        # Said here, because a field nobody listed is one nobody abuses, and the walk
+        # would pass all the same.
+        assert by_hand or not unread, f"{route.path}: {unread}. List them in `by_hand`."
+        return out + by_hand
 
     # --- one careful request ---------------------------------------------- #
 
@@ -367,6 +386,10 @@ class Walk:
         other database would refuse it."""
         found = [route for route in self.routes()
                  if self.fields(route) or method(route) != "GET"]
+        if self.shell.tenant_form and not self.shells_own:
+            # The shell's route, and it hands the app its own fields to read.
+            found += [route for route in all_routes(self.shell.app)
+                      if route.path == "/admin" and method(route) == "POST"]
         assert found, "there is no field to abuse"
 
         @pytest.mark.hostile

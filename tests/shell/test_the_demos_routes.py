@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
 from demo.main import shell
 from demo.models import Bed, Harvest
+from jinja2 import ChoiceLoader, DictLoader
 
-from appcore.shell.testing.walk import Walk, fields_in, kept_columns, unpublished
+from appcore.shell.testing import all_routes
+from appcore.shell.testing.walk import (
+    Field,
+    Walk,
+    fields_in,
+    kept_columns,
+    method,
+    unpublished,
+)
 
 
 def furnish(db, tenant_id):
@@ -18,7 +28,7 @@ def furnish(db, tenant_id):
 
 
 WALK = Walk(shell, furnish=furnish, files={"/beds/import": ("beds.txt", b"east\nwest\n")},
-            values={"picked": "2026-07-02", "kilos": "1.5"})
+            values={"picked": "2026-07-02", "kilos": "1.5", "climate": "temperate"})
 
 test_every_page_opens = WALK.pages()
 test_a_viewer_changes_nothing = WALK.viewers()
@@ -34,6 +44,39 @@ test_what_is_kept_is_published_or_says_why_not = WALK.published(
         "seedling": "Another app's figures, which are that app's to publish."})
 test_hostile_input_breaks_nothing = WALK.hostile()
 test_no_page_has_a_layout_fault = WALK.layout()
+
+
+def route_to(name: str):
+    [found] = [route for route in all_routes(shell.app) if f"{method(route)} {route.path}" == name]
+    return found
+
+
+def test_a_field_the_walk_cannot_see_has_to_be_listed(monkeypatch):
+    """One nobody listed is one nobody abuses, and the walk would pass all the same."""
+    settings, harvests = route_to("POST /admin/settings"), route_to("POST /harvests")
+    with pytest.raises(AssertionError, match="/admin/settings: it reads its form itself"):
+        WALK.fields(settings)
+    listed = Walk(shell, by_hand={"/admin/settings": [Field("restart", "form")]})
+    assert [one.name for one in listed.fields(settings)] == ["restart"]
+
+    assert [one.name for one in WALK.fields(harvests)] == ["submission", "what", "picked", "kilos"]
+    env = shell.templates.env
+    monkeypatch.setattr(env, "loader", ChoiceLoader([DictLoader({
+        "_harvest_form.html": '<input name="what"><input name="kilos_{{ bed }}">'}), env.loader]))
+    with pytest.raises(AssertionError, match="_harvest_form.html makes up the names"):
+        WALK.fields(harvests)
+
+
+def test_an_apps_own_settings_are_abused_on_the_shells_page(monkeypatch):
+    """The walk leaves the shell's routes out, and that one hands the app a form."""
+    def abused() -> set[str]:
+        [each] = [mark for mark in WALK.hostile().pytestmark if mark.name == "parametrize"]
+        return {route.id for route in each.args[1]}
+
+    assert [one.name for one in WALK.fields(route_to("POST /admin"))] == ["name", "climate"]
+    assert "POST /admin" in abused()
+    monkeypatch.setattr(shell, "tenant_form", None)
+    assert "POST /admin" not in abused()
 
 
 def test_what_an_app_keeps_is_its_own_and_not_the_shells():
