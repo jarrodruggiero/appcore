@@ -20,7 +20,7 @@ PLANTED = {
         "<div class='tablewrap' style='height:90px'>a table</div>"
         "<form class='panel' style='height:90px'>a form</form>",
     "a label broken in two":
-        "<button style='width:70px;overflow-wrap:anywhere'>Disconnect</button>",
+        "<button style='width:50px;overflow-wrap:anywhere'>Disconnect</button>",
     "popups off screen":
         "<details class='menu' style='position:relative;width:60px'><summary>m</summary>"
         "<div style='position:absolute;right:40px;width:300px'>x</div></details>",
@@ -32,7 +32,8 @@ PLANTED = {
         "<div class='tablewrap' style='overflow-x:auto'><table><tr>"
         "<td><div style='width:400px'>a long name</div></td><td>1,234</td></tr></table></div>",
 }
-SPLIT_BADGE = "<p style='width:60px'>Windows <span class='badge'>this one</span></p>"
+# Too narrow for the two words together in any font: a runner has its own.
+SPLIT_BADGE = "<p style='width:30px'>Windows <span class='badge'>this one</span></p>"
 # The rest are faults at every size. A table may scroll on a phone, and that second
 # one has room for both of its columns on a desk.
 ONLY_AT = {"a button out of sight": {"desktop", "laptop"},
