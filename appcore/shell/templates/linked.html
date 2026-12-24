@@ -39,8 +39,7 @@
     {% if row.link.problem %}<p class="down">{{ row.link.problem }}</p>{% endif %}
     <p class="note">{% if row.link.remote_name %}Reading <strong>{{ row.link.remote_name }}</strong>.
       {%- else %}This key reaches more than one {{ row.app.noun }}.{% endif %}
-      {% if row.synced %}Last fetched
-      <time class="localtime" datetime="{{ row.synced.isoformat() }}">{{ row.synced.strftime('%d %b %Y %H:%M') }} UTC</time>
+      {% if row.synced %}Last fetched {{ row.synced.strftime('%d %b %Y %H:%M') }}
       {%- if refresh_hours %}, and every {{ refresh_hours | plural('hour') }}{% endif %}.
       {%- elif row.link.remote_id %} Nothing fetched yet.{% endif %}</p>
     {% set fetches = row.link.remote_id and auth.can_write %}

@@ -20,9 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from appcore import oidc
-from appcore.db import ensure_utc
 
-from .. import auth, federation, passkeys, theming, twofactor
+from .. import auth, clock, federation, passkeys, theming, twofactor
 from ..tables import NAV_STYLES, THEMES, WRITE_ROLES, RowId, row_id, t
 from .common import back_to_referer, oidc_context
 from .session import OIDC_STATE_SECONDS
@@ -69,12 +68,10 @@ def twofactor_context(shell, db: DbSession, user) -> dict:
 def passkey_context(shell, request: Request, db: DbSession, user) -> dict:
     secure = auth.is_secure_request(request, shell.settings)
     return {
-        # Dates normalised here rather than in the template: SQLite hands back
-        # naive datetimes, and a template cannot tell that from UTC.
         "passkeys": [
             {"id": row.id, "name": row.name or "Passkey",
-             "created": ensure_utc(row.created_at),
-             "last_used": ensure_utc(row.last_used_at) if row.last_used_at else None}
+             "created": clock.local(row.created_at),
+             "last_used": clock.local(row.last_used_at) if row.last_used_at else None}
             for row in passkeys.for_user(db, user)
         ],
         "passkeys_usable": passkeys.configured(shell.settings) and secure,
@@ -122,8 +119,8 @@ def sessions_context(db: DbSession, ctx) -> dict:
                 "id": row.id,
                 "device": describe_agent(row.user_agent),
                 "ip": row.ip or "—",
-                "last_seen": ensure_utc(row.last_seen_at),
-                "started": ensure_utc(row.created_at),
+                "last_seen": clock.local(row.last_seen_at),
+                "started": clock.local(row.created_at),
                 # Compared on the hash, never on anything from the request: the
                 # cookie itself never needs to be looked at here.
                 "current": row.token_hash == ctx.session.token_hash,
@@ -140,7 +137,9 @@ def keys_context(db: DbSession, ctx) -> dict:
     failed."""
     keys = db.scalars(select(t.ApiKey).where(t.ApiKey.created_by == ctx.user.id)
                       .order_by(t.ApiKey.id.desc())).all()
-    return {"api_keys": [{"key": k, "reach": auth.key_reach(db, k)} for k in keys],
+    return {"api_keys": [{"key": k, "reach": auth.key_reach(db, k),
+                          "last_used": clock.local(k.last_used_at) if k.last_used_at else None}
+                         for k in keys],
             "write_roles": WRITE_ROLES, "new_key": None}
 
 
@@ -174,7 +173,7 @@ def add(shell) -> None:
             **twofactor_context(shell, db, ctx.user),
             **passkey_context(shell, request, db, ctx.user),
             "identities": [
-                {"id": row.id, "issuer": row.issuer, "created": ensure_utc(row.created_at)}
+                {"id": row.id, "issuer": row.issuer, "created": clock.local(row.created_at)}
                 for row in federation.identities_for(db, ctx.user)
             ],
             "oidc_reason": federation.unavailable_reason(settings),

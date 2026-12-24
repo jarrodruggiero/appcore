@@ -284,7 +284,7 @@
           {%- elif k.can_write and role not in write_roles %} <span class="sub">— read only here</span>{% endif %}
           {%- if not loop.last %}<br>{% endif %}{% else %}<span class="sub">none</span>{% endfor %}</td>
         <td>{{ 'read + write' if k.can_write else 'read only' }}</td>
-        <td class="sub">{{ k.last_used_at.strftime('%Y-%m-%d %H:%M') if k.last_used_at else 'never' }}</td>
+        <td class="sub">{{ row.last_used.strftime('%d %b %Y %H:%M') if row.last_used else 'never' }}</td>
         <td class="rowactions">
           {% if k.active %}
           <form method="post" action="/keys/{{ k.id }}/revoke">
