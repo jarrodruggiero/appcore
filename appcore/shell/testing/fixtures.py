@@ -3,7 +3,9 @@ adds `app_shell`: a session fixture returning the app's own `Shell`."""
 
 from __future__ import annotations
 
+import json
 import shutil
+import urllib.parse
 from types import SimpleNamespace
 
 import pytest
@@ -31,9 +33,9 @@ from . import (
 )
 
 __all__ = [
-    "_app_as_it_was", "_no_network", "bound", "client", "db", "owner", "people",
-    "session_factory", "shell", "sign_in", "signed_in", "template_db", "visitor",
-    "with_key",
+    "_app_as_it_was", "_no_network", "bound", "client", "db", "others", "owner",
+    "people", "session_factory", "shell", "sign_in", "signed_in", "template_db",
+    "visitor", "with_key",
 ]
 
 CONFIG_FILE = configfile.CONFIG_FILE
@@ -259,3 +261,53 @@ def with_key(shell, people, session_factory):
         return TestClient(shell.app, headers={"authorization": f"Bearer {raw}"})
 
     return holding
+
+
+# --------------------------------------------------------------------------- #
+# The other apps
+# --------------------------------------------------------------------------- #
+
+class Others:
+    """The other apps, as far as this one can tell: what each answers, and what it
+    was asked.
+
+        others.answers["stocktake/portfolio"] = {"value": 1200, …}
+        others.connect("stocktake", people.tenant)
+        assert others.sync("stocktake", people.tenant) is None
+        assert others.asked == ["stocktake/portfolio?portfolio=1"]
+
+    A path nobody gave an answer to is one that app doesn't have.
+    """
+
+    def __init__(self, shell, session_factory):
+        self._shell, self._session = shell, session_factory
+        self.answers: dict[str, dict] = {}
+        self.asked: list[str] = []
+
+    def __call__(self, request) -> tuple[int, bytes]:
+        address = urllib.parse.urlsplit(request.full_url)
+        path = f"{address.hostname.split('.')[0]}/{address.path.removeprefix('/api/v1/')}"
+        self.asked.append(path + ("?" + address.query if address.query else ""))
+        if path not in self.answers:
+            return 404, b'{"detail": "Not Found"}'
+        return 200, json.dumps(self.answers[path], default=str).encode()
+
+    def connect(self, key: str, tenant_id: int, *, to: int = 1, name: str = "Theirs") -> None:
+        """As an owner would have, by pasting a key and choosing."""
+        with self._session() as session:
+            tenancy.bind_unchecked(session, tenant_id).add(
+                t.Link(app=key, key="a key", remote_id=to, remote_name=name))
+            session.commit()
+
+    def sync(self, key: str, tenant_id: int) -> str | None:
+        """Fetch, and what went wrong if anything did."""
+        return links.sync(self._shell, tenant_id, key)
+
+
+@pytest.fixture
+def others(shell, session_factory, monkeypatch):
+    for key in shell.siblings:
+        monkeypatch.setattr(shell.settings.links, key, f"http://{key}.example.test")
+    found = Others(shell, session_factory)
+    monkeypatch.setattr(links, "_send", found)
+    return found

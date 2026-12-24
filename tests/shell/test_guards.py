@@ -11,13 +11,14 @@ from pydantic import BaseModel
 from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table
 
 from appcore.shell import auth
-from appcore.shell.testing import guards
 from appcore.shell.testing.guards import (  # noqa: F401 - the ones a demo can pass
+    SHELL_TEMPLATES,
     Guarded,
     fragile_blocks,
     identifying,
     leaf_settings,
     pin_problem,
+    problems_in,
     template_problems,
     test_a_heading_with_nothing_under_it_means_its_defaults,
     test_every_optional_setting_may_be_left_empty,
@@ -27,9 +28,11 @@ from appcore.shell.testing.guards import (  # noqa: F401 - the ones a demo can p
     test_every_write_checks_where_it_came_from,
     test_no_template_has_what_went_wrong_before,
     test_the_migrations_build_what_the_models_describe,
+    test_the_profile_page_lists_every_endpoint,
     unguarded_pages,
     unjustified_exclusions,
     unjustified_pragmas,
+    unlisted_endpoints,
     unpinned_images,
     unproven_writes,
     unscoped_tables,
@@ -45,11 +48,8 @@ def guarded(app_shell):
 
 
 def test_the_shells_own_templates_have_nothing_that_went_wrong_before():
-    folder = Path(guards.__file__).parents[1] / "templates"
-    found = [problem for path in sorted(folder.glob("*.html"))
-             for problem in template_problems(path.name, path.read_text(encoding="utf-8"))]
-    assert len(list(folder.glob("*.html"))) > 30
-    assert found == []
+    assert len(list(SHELL_TEMPLATES.glob("*.html"))) > 30
+    assert problems_in(SHELL_TEMPLATES) == []
 
 
 # --------------------------------------------------------------------------- #
@@ -181,3 +181,18 @@ def test_an_ordinary_template_is_left_alone():
     assert template_problems("t.html", """{% block title %}{{ name }}{% endblock %}
         <a class="button" href="/x">Go</a> {{ cash(s) }}
         <form method="post" action="/x"><input name="_csrf" value="{{ t }}"></form>""") == []
+
+
+def test_an_endpoint_nobody_was_told_of_is_found(app_shell):
+    listed = "GET  /api/v1/gardens   those a key reaches\nGET /api/v1/beds?since=2026-07-01\n"
+    assert unlisted_endpoints(app_shell, listed) == ["POST /api/v1/beds"]
+    # One that only starts the same is another one.
+    assert "GET /api/v1/beds" in unlisted_endpoints(app_shell, listed.replace("beds", "bedsteads"))
+
+
+def test_a_red_button_in_an_included_template_is_seen():
+    form = '<form id="gone" method="post" action="/x/remove">_csrf</form>'
+    red = '<button type="submit" form="gone" class="danger">Remove</button>'
+    assert "not red" in template_problems("t.html", form)[0]
+    assert template_problems("t.html", form, red) == []
+    assert "not red" in template_problems("t.html", form, red.replace("danger", "small"))[0]
