@@ -534,12 +534,13 @@ def add(shell) -> None:
                 return profile_page(request, ctx, db,
                                     error=f"Choose at least one {word} for the key.")
             raw, key_hash, prefix = auth.new_api_key(shell.key_prefix)
-            db.add(t.ApiKey(
+            key = t.ApiKey(
                 name=name.strip()[:80] or "unnamed", key_hash=key_hash, prefix=prefix,
                 scopes=scopes, created_by=ctx.user.id,
-                tenants=list(db.scalars(select(t.Tenant).where(t.Tenant.id.in_(chosen))))))
+                tenants=list(db.scalars(select(t.Tenant).where(t.Tenant.id.in_(chosen)))))
+            db.add(key)
             db.flush()
-            log.info("api key %s issued by user %d for %s", prefix, ctx.user.id, chosen)
+            log.info("api key %s issued by user %d for %s", key.prefix, ctx.user.id, chosen)
             return profile_page(request, ctx, db, new_key=raw)
 
     @app.post("/keys/{key_id}/revoke")
