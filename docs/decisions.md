@@ -56,3 +56,18 @@ through a shared database, and not through single sign-on: the first ties their
 migrations together, and the second is about people. A key is made by somebody
 who can already see the figures, does no more than they can, and can be revoked
 on its own.
+
+**10. The applications' CI is here, as workflows they call.** Four copies of a
+six-job pipeline would each be Dependabot's to move and nobody's to compare, and
+the reasons in their comments would drift first. An application keeps four files
+of about twenty lines, at the revision its `pyproject.toml` pins. The cost is that
+a check's name gains a prefix, `ci / lint`, and that a private application can't
+be in the matrix that runs consumers here. [`app-ci.md`](app-ci.md).
+
+**11. What is the same in every repository is written into it, and checked.** The
+alternative was a page on this repository that each application links to. But
+somebody setting up a retirement planner wants its docs to say "plan", its port
+and its settings, not to be sent to a library. So the scaffold writes the pages,
+and a test in each application fails when they are stale. Nothing is generated
+that Dependabot has to edit: the Dockerfile and the lock file stay the
+application's.

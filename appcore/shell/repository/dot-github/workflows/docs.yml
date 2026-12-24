@@ -1,0 +1,29 @@
+# Publish docs/ to GitHub Pages. The jobs are the suite's, in appcore:
+# docs/app-ci.md there. Written by `python -m appcore.shell.scaffold`.
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - mkdocs.yml
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two deploys at once; skip superseded runs rather than queueing them.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    uses: jarrodruggiero/appcore/.github/workflows/app-docs.yml@[[ appcore ]]
+    # Only the job that deploys asks for either.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

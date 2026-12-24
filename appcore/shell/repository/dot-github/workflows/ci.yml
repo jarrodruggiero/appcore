@@ -1,0 +1,32 @@
+# Lint and test every pull request, and publish `dev` from main.
+#
+# The jobs are the suite's, in appcore: docs/app-ci.md there says what each is
+# for. Written by `python -m appcore.shell.scaffold`, at the revision
+# pyproject.toml pins.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to a pull request cancels the run still going for the last one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: jarrodruggiero/appcore/.github/workflows/app-ci.yml@[[ appcore ]]
+    # The most any job there may ask for. Each asks for less, and only the one
+    # that publishes `dev` asks to write.
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    with:
+      app: [[ key ]]

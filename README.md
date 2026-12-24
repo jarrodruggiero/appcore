@@ -31,6 +31,9 @@ app = create_app(settings)
 | `au` | The Australian financial year, and what tax a resident pays on an income |
 | `shell` | An extra: a whole application with nothing in it. Accounts, tenancy, settings, a setup wizard and the look they share. [How to build on it](docs/shell.md) |
 
+The workflows that test and release an application on the shell are here too:
+[The applications' CI](docs/app-ci.md).
+
 ## Where the line is
 
 [`docs/what-belongs-here.md`](docs/what-belongs-here.md) — what qualifies for

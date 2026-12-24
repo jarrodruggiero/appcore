@@ -65,6 +65,36 @@ call to `migrating.run`.
 | `_endpoints.html` | its API, listed on the profile page |
 | `static/app.css` | its own styles, loaded after the shared ones |
 
+## A list somebody keeps
+
+Accounts, one-off costs, deductions: add one, change it, remove it. `rows.Rows`
+is the four routes and the dialog; the application says which columns and what
+happens afterwards, and writes a template that is only the fields:
+
+```python
+class Beds(rows.Rows):
+    model, path, listed_on, nav = Bed, "/beds", "/", "home"
+    form, add_label = "_bed_form.html", "Add a bed"
+
+    def read(self, form, given, row):
+        return {"name": typed.needed(typed.words(form.get("name"), Bed.name, "Name"), "Name")}
+
+    def boxes(self, row, given):
+        return {"name": row.name if row else ""}
+
+rows.keep(shell, BEDS := Beds())
+```
+
+`typed` reads what somebody typed, or says why not in words that name the field.
+
+## Tiles, tables and downloads
+
+`{% from "_tiles.html" import tiles %}` draws a row of `Tile(label, big, sub)`.
+`spreadsheet.download(name, headings, rows)` writes a CSV in which nothing is a
+formula. The filters `money`, `pct`, `rate`, `shown` and `said` write a figure the
+same way everywhere. A `<select data-shows-kinds>` shows only the fields marked
+with the kind chosen.
+
 ## Charts
 
 A chart is described once, and drawn and written out as a table from that:
@@ -94,18 +124,53 @@ owner of a tenant pastes a read key, because the figures are theirs. Answers are
 saved with their date, so a page never waits on another application and never goes
 blank because one is down.
 
+In a test, `others` stands in for them. Give it what the real one answers, copied
+from it once rather than written from memory.
+
+## The repository
+
+Much of a repository is the same for every application: its workflows, the guides
+to invitations and single sign-on, how it is deployed and configured, the security
+policy, the icon. One command writes them, and a check says when they are stale:
+
+```sh
+python -m appcore.shell.scaffold app.main:shell --pictures
+```
+
+It reads the application itself (its name, its steps in the wizard, its features,
+its `config.yaml`), so the pages say what is true of that one. The Dockerfile is
+the application's own, because Dependabot moves its digests, and is held to the
+rules in `testing.repository` instead. [`app-ci.md`](app-ci.md) is about the
+workflows.
+
 ## Testing
 
-`appcore[testing]` brings the fixtures, and three modules of checks:
+`appcore[testing]` brings the fixtures, and four modules of checks:
 
 - `shell.testing.guards` reads the repository and the running application: the pin,
   the images, the settings and where they are documented, tables nobody scoped,
   routes that check nothing, templates with what went wrong before.
+- `shell.testing.repository` reads the image, the workflows and the docs: how the
+  image is built, what the workflows may do, links that go nowhere, shared files
+  that are out of date.
 - `shell.testing.walk` visits every route, as an owner, a member, a viewer and
   nobody: that pages open, that a viewer changes nothing and is offered nothing
-  they would be refused, that nothing is written without the token, and that no
-  input breaks anything.
+  they would be refused, that nothing is written without the token, that no input
+  breaks anything, and that what is kept is on the API or says why it isn't.
 - `shell.testing.browser` measures pages in a real browser at two widths.
+
+```python
+# tests/test_guards.py: the whole of it, for an application with nothing to excuse
+from appcore.shell.testing.guards import *      # noqa: F403
+from appcore.shell.testing.repository import *  # noqa: F403
+
+@pytest.fixture(scope="session")
+def guarded(app_shell):
+    return Guarded(app_shell, root=Path(__file__).parents[1])
+```
 
 Each guard is shown the thing it refuses in `tests/shell/test_guards.py`. The
 shell's own routes are walked there too, so an application only walks its own.
+
+[`testing.md`](testing.md) and [`style.md`](style.md) are for people working on
+any of the applications. Theirs link to these.

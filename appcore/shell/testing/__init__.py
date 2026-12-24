@@ -40,7 +40,8 @@ from ..tables import t
 
 # So that a failed `assert` in these says what the two sides were, as one in a
 # test file does.
-pytest.register_assert_rewrite(*(f"{__name__}.{one}" for one in ("browser", "guards", "walk")))
+pytest.register_assert_rewrite(*(
+    f"{__name__}.{one}" for one in ("browser", "guards", "repository", "walk")))
 
 HTML = {"accept": "text/html"}
 PASSWORD = "correct-horse-battery"
