@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 from demo.main import ADDED, HEAT
 
-from appcore.shell.charts import Chart, Series
+from appcore.shell.charts import Chart, Mark, Series
 from appcore.shell.testing import browser
 
 
@@ -70,6 +70,7 @@ SEEN = """
       legend: plugins.legend.display
         ? chart.legend.legendItems.map(function (one) { return one.text; }) : [],
       ticks: chart.scales.y.ticks.map(function (one) { return one.label; }),
+      top: chart.scales.y.max,
       title: tip.callbacks.title([{ dataIndex: 0 }]),
       label: chart.data.datasets.map(function (set) {
         return { dataset: set, dataIndex: 0, raw: set.data[0] };
@@ -127,6 +128,17 @@ def test_an_axis_is_short_and_says_what_it_counts(signed_in, monkeypatch, bigges
     seen = drawn(signed_in.get("/compost").text)["heat"]
     assert said in seen["ticks"] or seen["ticks"][-1].endswith(said[-1]), seen["ticks"]
     assert seen["legend"] == [], "one series is named by the heading"
+
+
+@pytest.mark.visual
+def test_a_mark_s_name_is_above_what_is_drawn(signed_in, monkeypatch):
+    """Two rows of names over a line that reached the top were written across it."""
+    def top(*marks) -> float:
+        monkeypatch.setattr("demo.main.HEAT", Chart(
+            "heat", ["1", "2"], (Series("Kept", [0, 990]),), marks=marks))
+        return drawn(signed_in.get("/compost").text)["heat"]["top"]
+
+    assert top() < 1100 < top(Mark(1, "Turned"))
 
 
 def test_the_demo_shows_every_form():
