@@ -167,3 +167,17 @@ def test_a_couple_loses_none_of_the_reduction_between_them(one, other, children)
     together = (au.medicare_levy(one, 2026, spouse=other, children=children)
                 + au.medicare_levy(other, 2026, spouse=one, children=children))
     assert abs(together - max(alone - whole, 0)) <= D("0.02")
+
+
+# --- how long something was held -------------------------------------------- #
+
+@pytest.mark.parametrize("bought, sold, more", [
+    # The day it was bought and the day it was sold are not counted, so a year
+    # to the day is one day short.
+    ("2025-02-02", "2026-02-02", False), ("2025-02-02", "2026-02-03", True),
+    ("2023-06-30", "2024-06-30", False), ("2024-01-15", "2024-12-31", False),
+    # A leap day has no anniversary, and is taken to be a year old on the 28th.
+    ("2024-02-29", "2025-02-28", False), ("2024-02-29", "2025-03-01", True)])
+def test_the_discount_needs_more_than_a_year(bought, sold, more):
+    assert au.over_a_year(dt.date.fromisoformat(bought), dt.date.fromisoformat(sold)) is more
+

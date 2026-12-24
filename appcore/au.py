@@ -1,5 +1,6 @@
 """Australian facts two applications would otherwise each keep a copy of: the
-financial year, and what tax a resident pays on an income.
+financial year, when a capital gain is discounted, and what tax a resident pays on
+an income.
 
 The rates change every July, and a second copy is one somebody forgets. Every
 figure says where it was published. Whoever adds a year adds it here once.
@@ -29,6 +30,19 @@ def fy_bounds(fy: int) -> tuple[dt.date, dt.date]:
 def fy_label(fy: int) -> str:
     """FY25/26, as the applications write it."""
     return f"FY{(fy - 1) % 100:02d}/{fy % 100:02d}"
+
+
+# --- capital gains ----------------------------------------------------------- #
+
+def over_a_year(bought: dt.date, sold: dt.date) -> bool:
+    """Whether what was sold was held long enough for the discount: at least twelve
+    months, not counting the day it was bought or the day it was sold (ITAA 1997,
+    s 115-25)."""
+    try:
+        year_on = bought.replace(year=bought.year + 1)
+    except ValueError:          # 29 February
+        year_on = bought.replace(year=bought.year + 1, day=28)
+    return sold > year_on
 
 
 # --- what is published for a year ------------------------------------------- #
