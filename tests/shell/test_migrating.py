@@ -86,3 +86,44 @@ def test_from_the_command_line_the_address_is_the_apps_own(scripts, tmp_path, mo
 
     command.upgrade(config, "head", sql=True)
     assert "CREATE TABLE shed" in capsys.readouterr().out
+
+
+def test_a_generated_script_runs_on_the_other_database_too(tmp_path, monkeypatch):
+    """Made on SQLite, a boolean's default came out as its 0, which Postgres refuses."""
+    for name in [one for one in os.environ if one.startswith("APP_DATABASE__")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("APP_DATABASE__PATH", str(tmp_path / "a.db"))
+    folder = tmp_path / "made"
+    (folder / "versions").mkdir(parents=True)
+    (folder / "env.py").write_text("""
+import sqlalchemy as sa
+from demo.settings import DemoSettings
+from appcore import JSONType
+from appcore.shell.migrating import run
+
+kept = sa.MetaData()
+sa.Table("shed", kept, sa.Column("id", sa.Integer, primary_key=True),
+         sa.Column("open", sa.Boolean, server_default=sa.false()),
+         sa.Column("dry", sa.Boolean, server_default=sa.true()),
+         sa.Column("roof", sa.String(9), server_default="tin"),
+         sa.Column("tools", JSONType))
+run(kept, DemoSettings)
+""")
+    (folder / "script.py.mako").write_text("""
+import sqlalchemy as sa
+from alembic import op
+${imports}
+revision = ${repr(up_revision)}
+down_revision = ${repr(down_revision)}
+def upgrade():
+    ${upgrades}
+""")
+    config = Config()
+    config.set_main_option("script_location", str(folder))
+    command.revision(config, "shed", autogenerate=True, rev_id="0001")
+    made = (folder / "versions" / "0001_shed.py").read_text()
+    assert "from appcore import JSONType" in made and "'tools', JSONType" in made
+    assert "'open', sa.Boolean(), server_default=sa.false()" in made
+    assert "'dry', sa.Boolean(), server_default=sa.true()" in made
+    assert "server_default='tin'" in made
+    upgrade_to_head(DatabaseSettings(type="sqlite", path=str(tmp_path / "b.db")), str(folder))

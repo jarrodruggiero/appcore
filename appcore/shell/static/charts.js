@@ -42,7 +42,8 @@
   function tick(value, unit, symbol, biggest) {
     if (unit === "percent") { return value + "%"; }
     var size = Math.abs(value), sign = value < 0 ? "-" : "";
-    var said = biggest >= 1e6 ? grouped(size / 1e6, 2) + (size ? "m" : "")
+    /* The top line can be a million where nothing drawn reaches one. */
+    var said = biggest >= 1e6 || size >= 1e6 ? grouped(size / 1e6, 2) + (size ? "m" : "")
              : biggest >= 1e4 ? grouped(size / 1e3, 1) + (size ? "k" : "")
              : grouped(size, 0);
     return sign + (unit === "money" ? symbol : "") + said;

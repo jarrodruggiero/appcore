@@ -338,6 +338,8 @@ class Shell:
             "cash": cash_html, "whole": whole_html, "money_plain": money.plain,
             # A figure as it goes back in its box, and a date as it is written.
             "shown": typed.shown, "said": typed.said,
+            # A rate as somebody would say it: 6%, 2.5%, 6.05%.
+            "rate": lambda v: "—" if v is None else f"{float(v):g}%",
             # Signed, as a change is, but no change has no sign.
             "pct": lambda v: ("—" if v is None else "0.00%" if v == 0 else f"{v * 100:+.2f}%"),
         })

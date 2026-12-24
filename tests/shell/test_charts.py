@@ -118,7 +118,9 @@ def test_hidden_figures_are_not_written_on_the_canvas(signed_in):
 @pytest.mark.visual
 @pytest.mark.parametrize("biggest, unit, said", [
     (1_500_000, "money", "$1.5m"), (300_000, "money", "$300k"), (12_000, "money", "$12k"),
-    (900, "money", "$900"), (900, "number", "900"), (80, "percent", "80%")])
+    (900, "money", "$900"), (900, "number", "900"), (80, "percent", "80%"),
+    # The line above it is a million, where a thousand thousand is no name for it.
+    (980_000, "money", "$1m")])
 def test_an_axis_is_short_and_says_what_it_counts(signed_in, monkeypatch, biggest, unit, said):
     monkeypatch.setattr("demo.main.HEAT", Chart(
         "heat", ["1", "2"], (Series("Kept", [0, biggest]),), unit=unit))

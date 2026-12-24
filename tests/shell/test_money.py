@@ -64,6 +64,7 @@ def test_a_message_does_not_repeat_a_pasted_page():
 @pytest.mark.parametrize("name, value, said", [
     ("money", Decimal("1.5"), "1.50"), ("cash", Decimal("1.5"), "$1.50"),
     ("cash", None, "—"), ("whole", Decimal("1.5"), "$2"), ("pct", Decimal("0.0725"), "+7.25%"), ("pct", None, "—"),
+    ("rate", Decimal("2.50"), "2.5%"), ("rate", Decimal("6.00"), "6%"), ("rate", None, "—"),
 ])
 def test_what_a_template_writes(app_shell, name, value, said):
     written = app_shell.templates.env.filters[name](value)
