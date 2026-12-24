@@ -33,6 +33,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
+from markupsafe import Markup
 from sqlalchemy import select
 
 from .. import auth, tenancy
@@ -210,6 +211,29 @@ def all_routes(app):
             elif hasattr(route, "endpoint"):
                 yield route
     yield from walk(app.routes)
+
+
+#: The tags that sit inside a sentence. Any other ends one thing and starts the next,
+#: whatever white space the markup has: two cells of a table are two words.
+_INSIDE = re.compile(r"<(?!/?(?:a|abbr|b|code|em|i|kbd|small|span|strong|time)\b)[^>]*>")
+
+
+def said(page) -> str:
+    """The words in the body of a page, as somebody reads them: no markup, and one
+    space between them."""
+    body = re.sub(r"<(script|style)\b.*?</\1>", " ", page.text[page.text.index("<main"):],
+                  flags=re.S)
+    return " ".join(_words(_INSIDE.sub(" ", body)).split())
+
+
+def alert(page) -> str:
+    """What a page says is wrong, or nothing."""
+    found = re.search(r'<p role="alert"[^>]*>(.*?)</p>', page.text, re.S)
+    return _words(found[1]) if found else ""
+
+
+def _words(markup: str) -> str:
+    return str(Markup(markup).striptags())
 
 
 def as_sent(page: str, action: str) -> dict[str, str | list[str]]:

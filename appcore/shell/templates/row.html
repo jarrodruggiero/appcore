@@ -2,7 +2,7 @@
 {% set heading = rows.called(row) if row else rows.add_label %}
 {% block title %}{{ heading }} — {{ app_name }}{% endblock %}
 {% block content %}
-<a class="backlink button secondary" href="{{ rows.listed_on }}">&larr; {{ rows.back_label or "Back" }}</a>
+<a class="backlink button secondary" href="{{ back }}">&larr; {{ rows.back_label or "Back" }}</a>
 <h1>{{ heading }}</h1>
 {% if error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
 {% include "_row_form.html" %}

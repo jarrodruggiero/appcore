@@ -1,2 +1,2 @@
 {# Opens the dialog, and is a link to the same form where nothing can. #}
-<a class="button{{ ' ' + weight if weight }}" href="{{ rows.path }}/new" data-opens="add-{{ rows.path | replace('/', '') }}">{{ rows.add_label }}</a>
+<a class="button{{ ' ' + weight if weight }}" href="{{ rows.path }}/new{{ query }}" data-opens="add-{{ rows.path | replace('/', '') }}">{{ rows.add_label }}</a>

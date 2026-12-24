@@ -10,7 +10,7 @@
     {% if in_dialog %}
     <button type="button" class="secondary" data-close-dialog>Cancel</button>
     {% else %}
-    <a class="button secondary" href="{{ rows.listed_on }}">Cancel</a>
+    <a class="button secondary" href="{{ back }}">Cancel</a>
     {% endif %}
     {% if asks %}<button type="submit" form="removerow" class="danger apart">Remove</button>{% endif %}
   </div>

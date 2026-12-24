@@ -29,12 +29,13 @@ from . import (
     make_key,
     make_tenant,
     make_user,
+    reading,
     scratch,
 )
 
 __all__ = [
     "_app_as_it_was", "_no_network", "bound", "client", "db", "others", "owner",
-    "people", "session_factory", "shell", "sign_in", "signed_in", "template_db",
+    "people", "rows", "session_factory", "shell", "sign_in", "signed_in", "template_db",
     "visitor", "with_key",
 ]
 
@@ -245,6 +246,16 @@ def sign_in(shell, session_factory):
 def signed_in(people, sign_in):
     """The owner's browser."""
     return sign_in(people.owner)
+
+
+@pytest.fixture
+def rows(session_factory, people):
+    """`rows(Bed)`: every one of those the shared tenant has now, the first added
+    first."""
+    def now(model) -> list:
+        with reading(session_factory, people.tenant) as db:
+            return list(db.scalars(select(model).order_by(model.id)))
+    return now
 
 
 @pytest.fixture
