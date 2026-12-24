@@ -71,6 +71,7 @@ next section.
 | `app` | FastAPI factory: templates, static files, health endpoints |
 | `oidc` | The protocol, and nothing beyond it |
 | `testing` | A provider that really signs, for testing federation |
+| `au` | Published figures, the same for whoever asks. What an application makes of them is its own |
 | `shell` | The exception: see below |
 
 ## The shell
