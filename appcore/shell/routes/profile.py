@@ -163,7 +163,7 @@ def add(shell) -> None:
             # what the built-in value is (shown as the placeholder, so an empty
             # box still tells you what you would get), and any choice that will
             # be hard to see.
-            "swatches": theming.SWATCHES,
+            "swatches": theming.offered(shell.chart_colours),
             "modes": theming.MODES,
             "colors": ctx.user.theme_colors or {},
             "defaults": theming.DEFAULTS,

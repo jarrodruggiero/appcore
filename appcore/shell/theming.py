@@ -1,11 +1,11 @@
 """Per-account colour overrides — the theme designer.
 
-Six colours: the accent, the two directions money can go, and the three chart
-series. Surfaces, lines and ink stay with the theme, so a bad choice makes
-something ugly rather than unusable (stocktake decisions.md #89).
+Up to six colours: the accent, the two directions money can go, and as many of the
+three chart series as the app draws. Surfaces, lines and ink stay with the theme, so a
+bad choice makes something ugly rather than unusable (stocktake decisions.md #89).
 
-Light and dark each have their own six, so each is measured on its own card,
-against the floor for what it is drawn as — advice, not a veto.
+Light and dark each have their own, so each is measured on its own card, against the
+floor for what it is drawn as — advice, not a veto.
 
 Storage is `user.theme_colors`, mode -> token -> `#rrggbb`. Absent keys fall
 through to the stylesheet, so a partial choice is a partial override.
@@ -45,14 +45,21 @@ class Swatch:
 SWATCHES: tuple[Swatch, ...] = (
     Swatch("accent", "Accent",
            "Buttons, links, and the highlight on the page you are looking at.", TEXT),
-    Swatch("up", "Gain", "Money made — totals, table cells, the up arrow.", TEXT),
-    Swatch("down", "Loss", "Money lost.", TEXT),
+    Swatch("up", "Gain", "Money made, and anything that went well.", TEXT),
+    Swatch("down", "Loss", "Money lost, and anything that went wrong.", TEXT),
     Swatch("viz-1", "Chart series 1", "The first line or slice in every chart.", GRAPHIC),
     Swatch("viz-2", "Chart series 2", "The second.", GRAPHIC),
     Swatch("viz-3", "Chart series 3", "The third.", GRAPHIC),
 )
 
 BY_TOKEN = {s.token: s for s in SWATCHES}
+
+
+def offered(charts: int) -> tuple[Swatch, ...]:
+    """The ones that change something in an app whose charts use so many colours."""
+    unused = {f"viz-{n}" for n in range(charts + 1, len(SWATCHES))}
+    return tuple(one for one in SWATCHES if one.token not in unused)
+
 
 # The built-in value for each in each mode, shown as the input's placeholder.
 # A test keeps them in step with style.css.

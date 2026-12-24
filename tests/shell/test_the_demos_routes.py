@@ -79,6 +79,15 @@ def test_an_apps_own_settings_are_abused_on_the_shells_page(monkeypatch):
     assert "POST /admin" not in abused()
 
 
+def test_a_chart_in_a_colour_nobody_is_offered_is_found(
+        shell, people, session_factory, sign_in, visitor, monkeypatch):
+    """The compost page draws in two, so one that says it uses one is refused."""
+    monkeypatch.setattr(shell, "chart_colours", 1)
+    with pytest.raises(AssertionError, match="/compost: a chart in colour 2, and 1 offered"):
+        test_every_page_opens(
+            route_to("GET /compost"), shell, people, session_factory, sign_in, visitor)
+
+
 def test_what_an_app_keeps_is_its_own_and_not_the_shells():
     kept = kept_columns()
     assert {"bed.name", "plant.name", "garden.climate"} <= kept

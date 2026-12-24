@@ -58,7 +58,7 @@ shell = Shell(
                 tagline="A garden, kept"),
     nav=(NavItem("home", "Garden", "/", "M4 20h16M12 20V8"),
          NavItem("compost", "Compost", "/compost", "M4 6h16M6 6v14h12V6")),
-    docs_url="https://example.com/demo/docs", key_prefix="dmo",
+    docs_url="https://example.com/demo/docs", key_prefix="dmo", chart_colours=2,
     options=(Option(("watering", "hour"), "Watering hour", "int", "When the taps open.",
                     minimum=0, maximum=23),
              Option(("watering", "minute"), "Watering minute", "int", "Minutes past it.",
