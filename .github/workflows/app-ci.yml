@@ -1,0 +1,378 @@
+# Lint and test an application built on the shell, and publish `dev` from its main.
+#
+# An application calls this rather than keeping a copy (docs/app-ci.md): one set
+# of jobs, of action pins and of reasons. Everything in `github` here is the
+# calling repository's, so each job checks out and tests the application.
+name: App CI
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: "The application's name: its image's, and its test database variable's."
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Whether this exact tree has already passed every job below.
+  #
+  # A pull request's run tests the pull request merged into its base, and
+  # `record` notes the tree it tested once everything has passed. A merge that
+  # lands that same tree on main has nothing new to test, so the test jobs skip
+  # and `dev` publishes it. A merge that lands anything else, because main moved
+  # after the run or because the push came from no pull request, runs it all.
+  tree:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      hash: ${{ steps.hash.outputs.hash }}
+      passed: ${{ steps.passed.outputs.passed }}
+      # The revision of appcore the application pins.
+      appcore: ${{ steps.pin.outputs.rev }}
+      # The Python the image ships, and every one requires-python claims.
+      # Read, not written here: a version named in a workflow goes stale the
+      # next time Dependabot moves the Dockerfile's base.
+      python: ${{ steps.python.outputs.shipped }}
+      oldest: ${{ steps.python.outputs.oldest }}
+      pythons: ${{ steps.python.outputs.supported }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tree under test
+        id: hash
+        # The tree, not the commit: a rebase merge makes new commits of the
+        # same files.
+        run: echo "hash=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: The appcore this application pins
+        id: pin
+        run: >-
+          python3 -c 'import tomllib;
+          print("rev=" + tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["sources"]["appcore"]["rev"])'
+          >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarrodruggiero/appcore
+          ref: ${{ steps.pin.outputs.rev }}
+          path: .appcore
+          persist-credentials: false
+      - name: The Pythons to test on
+        id: python
+        run: python3 .appcore/tools/python_versions.py . >> "$GITHUB_OUTPUT"
+      - name: Whether a pull request's run passed it
+        id: passed
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ steps.hash.outputs.hash }}
+        # Only runs from the repository's own branches count: a fork's pull
+        # request runs the workflow as the fork wrote it, which could upload
+        # the name without testing anything. A failed lookup runs everything.
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$TREE" --jq '
+            [.artifacts[] | select(.expired | not)
+             | select(.workflow_run.head_repository_id == .workflow_run.repository_id)]
+            | first | .workflow_run.id // empty') || run=""
+          if [ -n "$run" ]; then
+            echo "Every test passed on this tree in [run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run)." >> "$GITHUB_STEP_SUMMARY"
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    needs: tree
+    if: needs.tree.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --dev --locked
+      - run: uv run ruff check app tests
+
+  # The other half of the two-way arrangement: appcore's CI runs the
+  # application's suite against its main, and this runs appcore's own at the
+  # revision the application pins.
+  appcore:
+    needs: tree
+    if: needs.tree.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarrodruggiero/appcore
+          ref: ${{ needs.tree.outputs.appcore }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --dev --locked
+      - run: uv run pytest -n auto
+
+  test:
+    needs: tree
+    if: needs.tree.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every version requires-python claims, up to the one the image ships.
+        # Narrow the claim if one ever has to be dropped; do not quietly stop
+        # testing it.
+        python: ${{ fromJSON(needs.tree.outputs.pythons) }}
+        # An application ships on SQLite and claims to run on Postgres. An
+        # untested claim is worth nothing, so both are exercised.
+        backend: [sqlite]
+        include:
+          # Postgres on the shipped interpreter only: the backend and the
+          # interpreter are independent axes, and the full cross product would
+          # be twice the jobs to tell us what these already do.
+          - python: ${{ needs.tree.outputs.python }}
+            backend: postgres
+    services:
+      # Started for every leg; the SQLite ones ignore it, which is cheaper than
+      # a second job. Every image here comes through Google's mirror of Docker
+      # Hub, which rate-limits the addresses GitHub's runners share.
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: suite_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d suite_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - run: uv sync --dev --locked
+      - name: Test (python ${{ matrix.python }}, ${{ matrix.backend }})
+        env:
+          APP: ${{ inputs.app }}
+          BACKEND: ${{ matrix.backend }}
+          LEG: ${{ matrix.python }}-${{ matrix.backend }}
+          MEASURED: ${{ needs.tree.outputs.oldest }}-sqlite
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: suite_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        # Coverage is enforced on one leg: measuring the same lines on every one
+        # would cost time and tell us nothing new. The oldest Python, so
+        # narrowing requires-python cannot leave no leg measuring it.
+        run: |
+          export "${APP^^}_TEST_DB=$BACKEND"
+          if [ "$LEG" = "$MEASURED" ]; then
+            uv run pytest tests --cov
+          else
+            uv run pytest tests
+          fi
+
+  image:
+    # On every change, so a broken Dockerfile is caught here rather than at
+    # release time. Nothing is pushed: that is app-release.yml.
+    needs: tree
+    if: needs.tree.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Pinned by hand: Dependabot does not read images given to an action.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          # Docker Hub's images through Google's mirror: the Dockerfile names
+          # them as Docker Hub's, for Dependabot, and this keeps the pulls off
+          # Docker Hub's rate limit. Only if the mirror fails does BuildKit fall
+          # back to Docker Hub itself.
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Build (amd64 only — a PR does not need the full matrix)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ inputs.app }}:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Run the suite inside the image
+        env:
+          APP: ${{ inputs.app }}
+        # Proves the shipped layers and the tests agree. Through the builder
+        # above, not the Docker daemon's own `docker build`, which would pull the
+        # base from Docker Hub itself.
+        run: |
+          docker buildx build --load --target test -t "$APP:ci-test" .
+          docker run --rm "$APP:ci-test"
+
+  # Layout, measured in a real browser. Its own job because it takes minutes
+  # rather than seconds, and because a failure here means something different
+  # from a failing unit test: the code works, the page is unreadable.
+  visual:
+    needs: tree
+    if: needs.tree.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --dev --locked
+      - name: Confirm a browser is actually present
+        # Without this a missing Chrome would skip every test and report green.
+        run: |
+          uv run python -c "
+          from appcore.shell.testing.browser import find_chrome
+          found = find_chrome()
+          print(found or 'NONE')
+          raise SystemExit(0 if found else 'no browser on the runner')
+          "
+      - name: Every page at both widths
+        run: uv run pytest tests -m visual
+
+  hostile:
+    # Every route, every field, values a form cannot send. Its own job because
+    # it is a minute or two of requests, which would slow every leg of `test`;
+    # both backends, because SQLite stores what Postgres refuses.
+    needs: tree
+    if: needs.tree.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [sqlite, postgres]
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: suite_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d suite_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          python-version: ${{ needs.tree.outputs.python }}
+      - run: uv sync --dev --locked
+      - name: Every route, with values a form cannot send (${{ matrix.backend }})
+        env:
+          APP: ${{ inputs.app }}
+          BACKEND: ${{ matrix.backend }}
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: suite_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          export "${APP^^}_TEST_DB=$BACKEND"
+          uv run pytest tests -m hostile
+
+  # Notes that everything above passed on this tree, for `tree` to find when
+  # the tree lands on main. Only a pull request's run: it is the only kind
+  # whose tree is merged later.
+  record:
+    if: github.event_name == 'pull_request'
+    needs: [tree, lint, appcore, test, image, visual, hostile]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Name the tree
+        env:
+          TREE: ${{ needs.tree.outputs.hash }}
+        run: echo "$TREE" > tree
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: passed-${{ needs.tree.outputs.hash }}
+          path: tree
+          # A re-run uploads it again, under the same name.
+          overwrite: true
+
+  # The development channel. `dev` moves with main; releases are tagged and
+  # publish `latest` (app-release.yml). Two channels rather than two long-lived
+  # branches: a `dev` branch would be just as public as main.
+  #
+  # Only on a push to main, and only once everything above is green, in this
+  # run or in the pull request's run that passed this same tree, so `dev`
+  # always names something that passed the full suite.
+  dev:
+    # `!cancelled()` because naming `success()` leaves out the check Actions
+    # otherwise adds, and the second half would publish a cancelled run.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && !cancelled()
+      && (success() || (needs.tree.outputs.passed == 'true'
+      && !contains(needs.*.result, 'failure')))
+    needs: [tree, lint, appcore, test, image, visual, hostile]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Both architectures, like a release: an image that only runs on the
+      # machine that built it is not much of a try-out.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Derive image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # `dev` moves; `sha-<commit>` does not. Neither is ever `latest`.
+          tags: |
+            type=raw,value=dev
+            type=sha,format=short
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

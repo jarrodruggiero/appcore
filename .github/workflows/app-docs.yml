@@ -1,0 +1,49 @@
+# Publish an application's docs/ to GitHub Pages. Called by each application,
+# like app-ci.yml (docs/app-ci.md).
+#
+# The docs render on GitHub without this. If Pages is ever a nuisance, delete the
+# calling workflow and nothing is lost but search and navigation.
+name: App docs
+
+on:
+  workflow_call:
+
+# Read-only, but for the job that deploys: the build installs and runs code.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      # From uv.lock, as everything else is. The docs group alone, so the
+      # project is not built.
+      - run: uv sync --only-group docs --locked
+      # --strict fails the build on a broken internal link, so a renamed page
+      # cannot quietly leave a dead link in the nav.
+      - run: uv run --no-sync mkdocs build --strict
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    # A private repository has no Pages on a free plan; the build above still
+    # says whether the site would work.
+    if: ${{ !github.event.repository.private }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write      # publish the site
+      id-token: write   # prove to Pages that this run is the one publishing
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

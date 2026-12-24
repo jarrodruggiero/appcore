@@ -1,0 +1,26 @@
+# CodeQL code scanning. The jobs are the suite's, in appcore: docs/app-ci.md
+# there. Written by `python -m appcore.shell.scaffold`.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly as well: the queries improve, so untouched code can gain an alert.
+    - cron: "22 10 * * 4"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    uses: jarrodruggiero/appcore/.github/workflows/app-codeql.yml@[[ appcore ]]
+    permissions:
+      contents: read
+      security-events: write

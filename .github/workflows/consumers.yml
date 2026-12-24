@@ -36,11 +36,13 @@ jobs:
         with:
           repository: jarrodruggiero/${{ matrix.consumer }}
           path: consumer
+          persist-credentials: false
 
       - name: Check out this appcore
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: appcore
+          persist-credentials: false
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -55,7 +57,7 @@ jobs:
         working-directory: consumer
         run: |
           uv add --editable ../appcore
-          uv sync --dev
+          uv sync --dev --locked
 
       - name: Test ${{ matrix.consumer }}
         working-directory: consumer

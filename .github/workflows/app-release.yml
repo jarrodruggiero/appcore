@@ -1,0 +1,234 @@
+# Publish an application's image to GitHub Container Registry when a version tag
+# is pushed, and open a GitHub Release for it. Called by each application, like
+# app-ci.yml (docs/app-ci.md).
+#
+# GitHub-hosted runners, ghcr.io, and the token GitHub issues to the job itself:
+# no registry credentials to manage, and nothing that reaches into private
+# infrastructure.
+name: App release
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: "The application's name: its image's, and its test database variable's."
+        type: string
+        required: true
+      tag:
+        description: "An existing tag to build again. Empty for the tag that was pushed."
+        type: string
+        default: ""
+
+# Read-only, but for the one job that publishes: the tests of a tag install and
+# run code.
+permissions:
+  contents: read
+
+jobs:
+  # Never publish an image whose tests do not pass, even though CI has usually
+  # run on the same commit already: a tag can point anywhere.
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: suite_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d suite_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    strategy:
+      matrix:
+        backend: [sqlite, postgres]
+    steps:
+      # The commit `publish` builds, on a manual run too. A manual run starts
+      # from the default branch, so without `ref` this would test main and then
+      # publish the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - name: The appcore this application pins
+        id: pin
+        run: >-
+          python3 -c 'import tomllib;
+          print("rev=" + tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["sources"]["appcore"]["rev"])'
+          >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarrodruggiero/appcore
+          ref: ${{ steps.pin.outputs.rev }}
+          path: .appcore
+          persist-credentials: false
+      # The interpreter the image runs, read from the Dockerfile's base.
+      - name: The Python the image ships
+        id: python
+        run: python3 .appcore/tools/python_versions.py . >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          python-version: ${{ steps.python.outputs.shipped }}
+      - run: uv sync --dev --locked
+      - run: uv run ruff check app tests
+      - env:
+          APP: ${{ inputs.app }}
+          BACKEND: ${{ matrix.backend }}
+          PGHOST: localhost
+          PGPORT: 5432
+          PGDATABASE: suite_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          export "${APP^^}_TEST_DB=$BACKEND"
+          uv run pytest tests
+
+  # The suite inside the image, as CI runs it: what a tag ships has to pass its
+  # own test stage. amd64, as in CI.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Pinned by hand: Dependabot does not read images given to an action.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          # Docker Hub's images through Google's mirror, as in app-ci.yml.
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Run the suite inside the image
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          docker buildx build --load --target test -t "$APP:release-test" .
+          docker run --rm "$APP:release-test"
+
+  publish:
+    needs: [verify, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the Release
+      packages: write   # push the image to ghcr.io
+    steps:
+      # `inputs.tag` is empty on a tag push and names the tag on a manual run.
+      # Without it a manual run would check out the default branch and publish
+      # whatever happened to be there under a release tag's name.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      # QEMU so the arm64 leg can build on an amd64 runner. Slower than a
+      # native builder, but it needs no infrastructure of its own.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # `latest` and `X.Y` follow the newest release, not the last one built.
+      # Building an older tag again by hand would move both back to it, and a
+      # `:latest` install then refuses to start against the database the newer
+      # release migrated. Compared as versions, so 0.67.10 is newer than 0.67.9;
+      # a prerelease is never the newest. tests/test_workflows.py runs this step.
+      - name: Is this the newest release?
+        id: newest
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          tags=$(git ls-remote --tags --refs origin 'v*')
+          releases=$(printf '%s\n' "$tags" | sed 's|.*refs/tags/||' |
+                       grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
+          newest=$(printf '%s\n' "$releases" | tail -n 1)
+          newest_in_line=$(printf '%s\n' "$releases" |
+                             awk -F. -v line="${TAG%.*}" '$1 "." $2 == line' | tail -n 1)
+          echo "latest=$([ "$TAG" = "$newest" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "minor=$([ "$TAG" = "$newest_in_line" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Derive image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # v1.2.3 publishes 1.2.3, and 1.2 and latest when it is the newest of
+          # its line and of all. A prerelease publishes its own version alone.
+          flavor: |
+            latest=${{ steps.newest.outputs.latest }}
+          # `value=` supplies the version on a manual run, where there is no
+          # tag ref for the semver patterns to read.
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.tag || github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag || github.ref_name }},enable=${{ steps.newest.outputs.minor }}
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The image tags drop the leading `v`, so the release notes must too:
+      # telling people to pull `:v1.2.3` names a tag that was never pushed.
+      - name: The version without its leading v
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: echo "number=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # The step below replaces an existing release's notes, so it runs only
+      # when there is no release for this tag, drafts included. An API failure
+      # stops the job rather than reading as "none".
+      - name: Is there a release for this tag already?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          url=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+                  --jq '.[] | select(.tag_name == env.TAG) | .html_url')
+          if [ -n "$url" ]; then
+            echo "Leaving the notes as written: $url"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the GitHub Release
+        if: steps.existing.outputs.found == 'false'
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          # GitHub would mark any new stable release Latest, an older one too.
+          make_latest: ${{ steps.newest.outputs.latest }}
+          generate_release_notes: true
+          body: |
+            Container image:
+
+                docker pull ghcr.io/${{ github.repository }}:${{ steps.version.outputs.number }}
+
+            See the README for the quick start.
+
+            **This is not financial or tax advice.** Verify any figure you rely
+            on, and check your position with a professional.

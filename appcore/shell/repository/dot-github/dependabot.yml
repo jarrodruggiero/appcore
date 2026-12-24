@@ -1,0 +1,23 @@
+# Dependency updates. The people running a self-hosted app are not watching CVE
+# feeds, so a pull request arriving on its own is the difference between a
+# patched instance and a forgotten one. CI gates every one of these.
+#
+# No github-actions here: the only workflows this repository calls are
+# appcore's, at the revision pyproject.toml pins, and both move together.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # One pull request for the routine minor and patch drift; anything major
+      # arrives on its own, because that is the one worth reading properly.
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly

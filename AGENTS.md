@@ -34,7 +34,12 @@ applications is sometimes the right answer, and that page says when.
 wizard and the pages they need, for applications that are meant to be the same.
 [`docs/shell.md`](docs/shell.md) is how one is built on it, and
 `tests/shell/demo` is one. A change to a table or a page in there reaches every
-application, so say it in the commit message.
+application, so say it in the commit message. The same goes for their workflows
+([`docs/app-ci.md`](docs/app-ci.md)) and the files the scaffold writes.
+
+[`docs/style.md`](docs/style.md) is the house style, for this repository and for
+theirs. The rule corrected most often is about words on a page: one line at the
+control, detail behind a `(?)`, nothing for what people already know.
 
 ## Working on it
 
