@@ -1,0 +1,8 @@
+{# The admin pages' tabs: what this one is, then what the install is. `tab` is
+   the one that is open. #}
+<div class="subnav">
+  <a href="/admin" {% if tab == 'tenant' %}class="on"{% endif %}>This {{ words.tenant }}</a>
+  {% if siblings %}<a href="/admin/apps" {% if tab == 'apps' %}class="on"{% endif %}>Linked apps</a>{% endif %}
+  {% if auth.is_admin %}<a href="/admin/accounts" {% if tab == 'accounts' %}class="on"{% endif %}>Accounts</a>
+  <a href="/admin/settings" {% if tab == 'settings' %}class="on"{% endif %}>Settings</a>{% endif %}
+</div>

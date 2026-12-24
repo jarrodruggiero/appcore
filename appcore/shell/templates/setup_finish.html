@@ -1,0 +1,43 @@
+{% extends "setup_base.html" %}
+{% set heading = "Summary" %}
+{% block wizard %}
+
+{% if config_writable.writable %}
+{# Collapsed. It is a confirmation, not a decision: most people press Finish,
+   and the ones who want to check the file can open it. #}
+<details class="panel summary">
+  <summary>Configuration <span class="sub">written to
+    <code>{{ config_path }}</code></span></summary>
+  <p class="note">Everything not listed keeps its default.</p>
+  <pre class="yaml"><code>{{ yaml }}</code></pre>
+</details>
+{% elif outstanding_yaml %}
+{# Not collapsed when it cannot be saved: here the YAML is something somebody
+   has to ACT on, not a confirmation of something already done. Only what the
+   file does not already provide — issue #18. #}
+<section class="panel warn">
+  <p><strong>These choices will be lost on the next restart.</strong>
+  {{ config_writable.reason }}</p>
+  <p>Add them to <code>{{ config_path }}</code>:</p>
+  <pre class="yaml"><code>{{ outstanding_yaml }}</code></pre>
+</section>
+{% else %}
+<section class="panel ok">
+  <p><strong>Your configuration file already has everything you chose.</strong>
+  Nothing to change.</p>
+</section>
+{% endif %}
+
+<form method="post" action="/setup/finish" class="panel">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  {% if restart_for and supervision.restarts %}
+  {# No tickbox: the settings above do not take effect without it, so an
+     unticked box is a finished wizard that did not do what it said. #}
+  <p class="note">Click finish to get started! {{ app_name }} will restart and reload
+    into your {{ words.tenant }}{% if external_url %} at <code>{{ external_url }}</code>{% endif %}.</p>
+  {% endif %}
+  <div class="commitbar">
+    <button type="submit" class="primary">Finish setup</button>
+  </div>
+</form>
+{% endblock %}

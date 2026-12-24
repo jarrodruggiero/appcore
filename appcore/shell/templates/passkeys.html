@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Passkeys — {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Passkeys</h1>
+<p class="sub">Sign in with your fingerprint, face or device PIN instead of a
+password.</p>
+
+{% if saved == 'added' %}<p class="panel ok">Passkey added. You can sign in with it now.</p>{% endif %}
+{% if saved == 'removed' %}<p class="panel ok">Passkey removed.</p>{% endif %}
+{% if error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
+
+{% include "_passkeys_panel.html" %}
+
+<p class="note"><a href="/profile">Back to your account</a></p>
+{% if passkeys_usable %}<script src="/static/passkeys.js?v={{ asset_v }}" defer></script>{% endif %}
+{% endblock %}

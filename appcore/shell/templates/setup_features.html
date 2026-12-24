@@ -1,0 +1,30 @@
+{% extends "setup_base.html" %}
+{% set heading = "Optional features" %}
+{% set intro = "" %}
+{% block wizard %}
+
+<form method="post" action="/setup/features" class="panel">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+  {# Tickbox · name · description, one row each. The description sits in the
+     row rather than behind a tooltip: this is the one screen where somebody
+     has to decide, and the detail is a link away rather than in the way. #}
+  <ul class="featurelist">
+    {% for f in features %}
+    <li>
+      <label class="check">
+        <input type="checkbox" name="feature" value="{{ f.key }}"
+               {% if chosen.get(f.key, True) %}checked{% endif %}>
+        <span class="featurename">{{ f.name }}</span>
+      </label>
+      <p class="sub">{{ f.blurb }}{% if f.doc %}
+        <a href="{{ docs_url }}/{{ f.doc }}">More information</a>.{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <div class="commitbar">
+    <button type="submit">Continue</button>
+  </div>
+</form>
+{% endblock %}

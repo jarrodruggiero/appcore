@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Admin — {{ app_name }}{% endblock %}
+{% block content %}
+
+<h1>Admin <small>{{ auth.active.name if auth.active else '' }}</small></h1>
+{% with tab = "tenant" %}{% include "_admintabs.html" %}{% endwith %}
+
+{% if error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
+
+{% if auth.is_owner %}
+<section class="narrow">
+  <h2>This {{ words.tenant }}</h2>
+  <form class="panel" method="post" action="/admin">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    {# `typed` is a refused submission coming back as it was sent. #}
+    <label>Name <input name="name" value="{{ typed.get('name', auth.active.name) }}"
+                       maxlength="80" required></label>
+    {# The app's own settings on it, and the setup wizard asks the same ones. #}
+    {% include "_tenant_fields.html" ignore missing %}
+    <div class="commitbar"><button type="submit" class="primary">Save</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section>
+  <h2>People</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
+    <tbody>
+      {% for m, u in rows %}
+      <tr>
+        <td>{{ u.name }}{% if u.id == auth.user.id %} <span class="sub">(you)</span>{% endif %}</td>
+        <td>{{ u.email }}</td>
+        <td>
+          {% if auth.is_owner %}
+          <form method="post" action="/admin/members/{{ m.id }}/role" class="inline">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            {# A button, not a change: an arrow key moving through the list
+               would otherwise change somebody's rights at the first press. #}
+            <select name="role" aria-label="Role for {{ u.name }}">
+              {% for r in roles %}<option value="{{ r }}" {% if m.role == r %}selected{% endif %}>{{ role_labels[r] }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="secondary small">Change</button>
+          </form>
+          {% else %}{{ role_labels[m.role] }}{% endif %}
+        </td>
+        <td class="rowactions">
+          {% if auth.is_owner %}
+          {# The form still posts without JavaScript; the server enforces the
+             same rules either way. `removemember.js` turns it into a
+             confirmation, and into the delete offer when this is the last. #}
+          <form method="post" action="/admin/members/{{ m.id }}/remove" class="removeform">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            <button class="linkish danger" type="submit" data-remove="{{ u.name }}"
+                    {% if rows | length == 1 %}data-last="1"{% endif %}>Remove</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {%- set kept_tip %}
+  <p class="tipline">What they recorded stays. It belongs to the {{ words.tenant }}, not to
+  whoever entered it.</p>
+{% endset -%}
+{%- set delete_tip %}
+  <p class="tipline">Removes everything in it, and API keys stop reaching it. Not
+  recoverable.</p>
+{% endset -%}
+<dialog id="removedialog" data-deletes="Delete {{ words.tenant }}">
+  <h2>Remove <span id="removename"></span>?</h2>
+  <form method="post" id="removeform">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <p class="optline" id="removeplain">
+      <span>They lose access to this {{ words.tenant }}.</span>
+      {%- with body = kept_tip, label = "What happens to what they recorded" %}
+        {% include "_tip.html" %}{% endwith %}
+    </p>
+    <p class="panel warn" id="removelast" hidden>This is the only member. A
+    {{ words.tenant }} needs an owner.</p>
+    <div class="optline" id="removedelete" hidden>
+      <label class="check">
+        <input type="checkbox" name="delete_tenant" value="1" id="deletetick">
+        <span>Delete this {{ words.tenant }} instead</span>
+      </label>
+      {%- with body = delete_tip, label = "What deleting removes" %}
+        {% include "_tip.html" %}{% endwith %}
+    </div>
+    <div class="commitbar">
+      <button type="submit" class="danger" id="removeconfirm">Remove</button>
+      <button type="button" class="secondary" data-close-dialog>Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script src="/static/removemember.js?v={{ asset_v }}" defer></script>
+
+<p class="note">{% for r in roles %}<strong>{{ role_labels[r] }}</strong>
+  {{ role_blurbs[r] }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</section>
+
+{% if auth.is_owner %}
+<section class="narrow">
+  <h2>Invite someone</h2>
+  {% if new_invite %}
+  <p class="panel ok"><strong>Send them this link.</strong> It is shown once.</p>
+  <p class="panel invitelink">{{ new_invite }}</p>
+  {% endif %}
+  {%- set invite_tip %}
+    <p class="tipline">Anyone opening the link gets the role you choose, so
+    treat it like a password.</p>
+    <p class="tipline">It works once, expires in 7 days, and can be withdrawn
+    below. They can sign in with an existing account or make a new one.</p>
+  {% endset -%}
+  <form class="panel" method="post" action="/admin/invite">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <div class="optline">
+      <label>Role
+        <select name="role">
+          {% for r in roles %}<option value="{{ r }}"
+            {% if r == 'member' %}selected{% endif %}>{{ role_labels[r] }}</option>{% endfor %}
+        </select>
+      </label>
+      {%- with body = invite_tip, label = "About invitation links" %}
+        {% include "_tip.html" %}{% endwith %}
+    </div>
+    <div class="commitbar">
+      <button type="submit" class="primary">Create invitation link</button>
+    </div>
+  </form>
+
+  {% if invitations %}
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Role</th><th>Created</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for i in invitations %}
+      <tr>
+        <th scope="row">{{ role_labels[i.role] }}</th>
+        <td>{{ i.created.strftime('%d %b %Y') }}</td>
+        <td>{% if i.state == 'used' %}<span class="badge badge-off">Used</span>
+            {% else %}<span class="badge badge-on">Live</span>{% endif %}</td>
+        <td>{% if i.state != 'used' %}
+          <form method="post" action="/admin/invite/{{ i.id }}/revoke">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            <button type="submit" class="linkish danger">Withdraw</button>
+          </form>
+          {% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="narrow">
+  <h2>Add someone</h2>
+  {% if candidates %}
+  <form class="panel" method="post" action="/admin/members/add">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <div class="row">
+      <label>Account
+        <select name="user_id" required>
+          {% for u in candidates %}<option value="{{ u.id }}">{{ u.name }} — {{ u.email }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Role
+        <select name="role">
+          {% for r in roles %}<option value="{{ r }}"
+            {% if r == 'member' %}selected{% endif %}>{{ role_labels[r] }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <button type="submit">Add to this {{ words.tenant }}</button>
+  </form>
+  {% else %}
+  <p class="sub">Everyone with an account is already a member.
+    {% if auth.is_admin %}<a href="/admin/accounts">Create another account</a> first.{% else %}
+    Ask an admin to create their account first.{% endif %}</p>
+  {% endif %}
+</section>
+
+{% endif %}
+
+<section class="narrow" id="new">
+  <h2>Start another {{ words.tenant }}</h2>
+  <p class="note">{{ words.about }}</p>
+  <form class="panel" method="post" action="/admin/new">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <label>Name <input name="name" placeholder="{{ words.example }}" maxlength="80" required></label>
+    <button type="submit">Create {{ words.tenant }}</button>
+  </form>
+</section>
+
+
+{% endblock %}

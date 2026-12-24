@@ -1,0 +1,42 @@
+{% extends "setup_base.html" %}
+{% set heading = "Your account" %}
+{% set intro = "The first account is the administrator: it can add everyone else." %}
+{% block wizard %}
+
+<form method="post" action="/setup/profile" class="panel" autocomplete="on">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  <label>Name
+    <input name="name" value="{{ typed.name if typed else '' }}" required autofocus autocomplete="name">
+  </label>
+  <label>Email
+    <input type="email" name="email" value="{{ typed.email if typed else '' }}" required
+           autocomplete="username">
+  </label>
+  <label>Password <span class="sub">at least 10 characters</span>
+    <input type="password" name="password" required minlength="10" maxlength="64"
+           autocomplete="new-password">
+  </label>
+  {% include "_strength.html" %}
+  <label>Confirm password
+    <input type="password" name="confirm" required minlength="10" maxlength="64"
+           autocomplete="new-password">
+  </label>
+  {%- set tfa_tip %}
+    <p class="tipline">This can be enabled later in account settings.</p>
+  {% endset -%}
+  {# The tip sits OUTSIDE the label on purpose: a <details> inside one both
+     breaks the parse and makes opening the tooltip toggle the tickbox. #}
+  <div class="optline">
+    <label class="check">
+      <input type="checkbox" name="want_2fa" value="1" {% if want_2fa %}checked{% endif %}>
+      <span>Set up two-factor authentication</span>
+    </label>
+    {%- with body = tfa_tip, label = "About two-factor authentication" %}
+      {% include "_tip.html" %}{% endwith %}
+  </div>
+
+  <div class="commitbar">
+    <button type="submit" class="primary">Create account</button>
+  </div>
+</form>
+{% endblock %}

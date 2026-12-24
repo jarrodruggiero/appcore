@@ -1,0 +1,426 @@
+{% extends "base.html" %}
+{% block title %}Profile — {{ app_name }}{% endblock %}
+{% block content %}
+
+<h1>Profile</h1>
+<p class="meta">{{ auth.user.name }} · {{ auth.user.email }}{% if auth.is_admin %} · admin{% endif %}</p>
+
+{% if auth.user.must_change_password %}
+<p role="alert" class="panel error">Your password was set by an admin. Choose your own to continue.</p>
+{% endif %}
+{% if saved == 'password' %}<p class="panel ok">Password changed. Other devices have been signed out.</p>{% endif %}
+{% if saved == 'appearance' %}<p class="panel ok">Appearance saved.</p>{% endif %}
+{% if saved == '2fa-off' %}<p class="panel ok">Two-factor authentication is off, and your recovery codes have been destroyed.</p>{% endif %}
+{% if saved == 'oidc' %}<p class="panel ok">Single sign-on updated.</p>{% endif %}
+{% if saved == 'session-revoked' %}<p class="panel ok">That session has been signed out.</p>{% endif %}
+{% if saved == 'sessions-revoked' %}<p class="panel ok">Signed out everywhere except here.</p>{% endif %}
+{% if saved == 'key-revoked' %}<p class="panel ok">That key has been revoked.</p>{% endif %}
+{% if new_key %}
+<p class="panel ok">
+  New API key — <strong>copy it now, it isn't shown again</strong>:<br>
+  <code class="reveal">{{ new_key }}</code>
+</p>
+{% endif %}
+{% if error == 'password' %}<p role="alert" class="panel error">That password isn't right.</p>
+{% elif error == 'code' %}<p role="alert" class="panel error">That code isn't right.</p>
+{% elif error == 'current-session' %}<p role="alert" class="panel error">That's the session you're using — use Log out instead.</p>
+{% elif error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
+
+{# Shown once, immediately after enabling. There is no way back to this list:
+   only hashes are stored, exactly as for session tokens. #}
+{% if new_codes %}
+<section class="narrow">
+  <h2>Save your recovery codes</h2>
+  <p class="panel warn"><strong>This is the only time these are shown.</strong> Store them somewhere
+  that isn't your phone.</p>
+  <pre class="panel codes">{% for c in new_codes %}{{ c }}
+{% endfor %}</pre>
+  <p class="note"><a href="/profile">Done — I've saved them</a></p>
+</section>
+{% endif %}
+
+<div class="accountcols">
+  <div>
+<section class="narrow">
+  <h2>Appearance</h2>
+  <form class="panel" method="post" action="/profile/appearance">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <div class="row">
+      <label>Theme
+        <select name="theme">
+          <option value="auto" {% if auth.user.theme == 'auto' %}selected{% endif %}>Match my device</option>
+          <option value="light" {% if auth.user.theme == 'light' %}selected{% endif %}>Light</option>
+          <option value="dark" {% if auth.user.theme == 'dark' %}selected{% endif %}>Dark</option>
+        </select>
+      </label>
+      <label>Menu style
+        <select name="nav_style">
+          <option value="both" {% if auth.user.nav_style == 'both' %}selected{% endif %}>Icon + label</option>
+          <option value="text" {% if auth.user.nav_style == 'text' %}selected{% endif %}>Label only</option>
+          <option value="icon" {% if auth.user.nav_style == 'icon' %}selected{% endif %}>Icon only</option>
+        </select>
+      </label>
+      {# Where a sign-in lands. Only with somewhere else to land. #}
+      {% if auth.memberships | length > 1 %}
+      <label>Default {{ words.tenant }}
+        <select name="default_tenant">
+          <option value="">Last opened</option>
+          {% for m in auth.memberships | sort(attribute="name") %}
+          <option value="{{ m.tenant_id }}" {% if auth.user.default_tenant_id == m.tenant_id %}selected{% endif %}>{{ m.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+    </div>
+
+    {# Which entries the top bar carries. The first is hideable too: the brand
+       mark already goes home, so nothing is lost. #}
+    <fieldset>
+      <legend>Menu entries</legend>
+      <p class="note">Untick to hide. The logo always goes to the front page.</p>
+      {% for item in hideable_nav %}
+      <label class="check">
+        <input type="checkbox" name="nav_show" value="{{ item.key }}"
+               {% if item.key not in (auth.user.nav_hidden or []) %}checked{% endif %}>
+        {{ item.label }}
+      </label>
+      {% endfor %}
+    </fieldset>
+
+    <button type="submit">Save appearance</button>
+  </form>
+</section>
+
+<section class="narrow">
+  <h2>Theme colours</h2>
+  {# Six colours, not every token. The ones here carry MEANING — the accent,
+     the two directions money can go, the three chart series — so a poor choice
+     makes something ugly and never unusable. Surfaces, lines and ink stay with
+     the theme, which is what stops somebody setting their text to the colour of
+     their background and then asking why the app is broken. #}
+  <form class="panel" method="post" action="/profile/colors">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    {# A tab per mode, both in this one form, so either can be changed without
+       switching the page to it. colourtabs.js opens the one in use; with no
+       script both lists show, each under its name. #}
+    <div class="modetabs" role="tablist" aria-label="Mode" hidden>
+      {% for mode in modes %}
+      <button type="button" role="tab" id="tab-{{ mode }}" aria-controls="colours-{{ mode }}"
+              aria-selected="false" tabindex="-1">{{ mode | capitalize }}</button>
+      {% endfor %}
+    </div>
+    {% for mode in modes %}
+    <div class="modecolours" id="colours-{{ mode }}">
+      <h3 class="modename">{{ mode | capitalize }}</h3>
+      <ul class="swatchlist">
+        {% for s in swatches %}
+        {% set chosen = (colors.get(mode) or {}).get(s.token) %}
+        <li class="swatchrow">
+          <label class="swatchpick" for="hex-{{ mode }}-{{ s.token }}">
+            {# The wheel and the hex box are ONE control with two faces —
+               colourpicker.js keeps them in step. The text box is not a
+               convenience: it is how somebody pastes the colour they already
+               use everywhere else. #}
+            {# A button, not `<input type="color">`. The native control opens
+               whatever the platform supplies — the Windows picker on Windows,
+               the Android one on a phone — three different experiences of one
+               setting, none of them stylable. `colourwheel.js` draws ours. The
+               hex box beside it is still the field that submits, so with no
+               JavaScript this is a text input and nothing is lost. #}
+            <button type="button" class="swatchwheel" data-for="hex-{{ mode }}-{{ s.token }}"
+                    aria-label="Pick the {{ s.label }} colour for {{ mode }} mode"
+                    style="background: {{ chosen or defaults[mode][s.token] }}"></button>
+          </label>
+          <div class="swatchmeta">
+            <strong>{{ s.label }}</strong>
+            <span class="sub">{{ s.blurb }}</span>
+            {% if (color_warnings.get(mode) or {}).get(s.token) %}
+            <span class="sub down">{{ color_warnings[mode][s.token] }}</span>
+            {% endif %}
+          </div>
+          <input type="text" id="hex-{{ mode }}-{{ s.token }}" name="{{ mode }}-{{ s.token }}"
+                 class="swatchhex" inputmode="text" spellcheck="false"
+                 placeholder="{{ defaults[mode][s.token] }}"
+                 pattern="^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+                 value="{{ chosen or '' }}"
+                 aria-label="{{ s.label }} colour code for {{ mode }} mode">
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+    <p class="note">Leave a box empty for the built-in colour.</p>
+    <div class="commitbar">
+      <button type="submit">Save colours</button>
+      <button type="submit" class="secondary" name="reset" value="1"
+              formaction="/profile/colors/reset">Reset to defaults</button>
+    </div>
+  </form>
+</section>
+
+
+  </div>
+  <div>
+<section class="narrow">
+  <h2>How you sign in</h2>
+  <p class="note">Every way into this account, and whether it is on.</p>
+  <div class="tablewrap">
+  <table class="methods">
+    <thead><tr><th>Method</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">Password</th>
+        {# Always on: there is no way to remove it, and a passkey is an
+           alternative to using it rather than a replacement for having one. #}
+        <td><span class="badge badge-on">On</span></td>
+        <td><button type="button" class="secondary" data-opens="passworddialog">Change</button></td>
+      </tr>
+      <tr>
+        <th scope="row">Two-factor authentication</th>
+        {# The word as well as the colour: "on" and "off" told apart by hue
+           alone is not a status anybody can read. #}
+        <td>{% if totp_enabled %}<span class="badge badge-on">On</span>
+            {% else %}<span class="badge badge-off">Off</span>{% endif %}</td>
+        <td>{% if totp_enabled %}
+            <button type="button" class="secondary" data-opens="twofactoroffdialog">Turn off</button>
+            {% else %}
+            <button type="button" class="secondary" data-opens="twofactordialog">Set up</button>
+            {% endif %}</td>
+      </tr>
+      <tr>
+        <th scope="row">Passkeys</th>
+        <td>{% if passkeys %}<span class="badge badge-on">On</span>
+            {% elif passkeys_usable %}<span class="badge badge-off">Off</span>
+            {# Not "Off": the deployment cannot offer them at all, which is a
+               different answer and the reason is on the page it links to. #}
+            {% else %}<span class="badge badge-off"
+               title="{{ passkeys_reason }}">Unavailable</span>{% endif %}</td>
+        <td><button type="button" class="secondary" data-opens="passkeydialog">{%
+            if passkeys %}Manage{% else %}Set up{% endif %}</button></td>
+      </tr>
+      <tr>
+        <th scope="row">Single sign-on</th>
+        <td>{% if identities %}<span class="badge badge-on">On</span>
+            {% elif oidc_usable %}<span class="badge badge-off">Off</span>
+            {% else %}<span class="badge badge-off"
+               title="{{ oidc_reason }}">Unavailable</span>{% endif %}</td>
+        <td>{% if oidc_usable %}
+          <button type="button" class="secondary" data-opens="ssodialog">
+            {% if identities %}Manage{% else %}Link{% endif %}</button>
+          {% endif %}</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="narrow">
+  <h2>Where you're signed in</h2>
+  <p class="note">Sessions end after {{ idle_minutes | plural('minute') }} idle, and after
+  {{ absolute_days | plural('day') }} regardless. Lost a device? Sign it out here.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Device</th><th>Address</th><th>Last used</th><th>Started</th><th></th></tr></thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td>{{ s.device }}{% if s.current %} <span class="badge">this one</span>{% endif %}</td>
+        <td>{{ s.ip }}</td>
+        <td>{{ s.last_seen.strftime('%a %d %b %H:%M') }}</td>
+        <td>{{ s.started.strftime('%d %b') }}</td>
+        <td class="rowactions">
+          {% if not s.current %}
+          <form method="post" action="/profile/sessions/{{ s.id }}/revoke">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            <button class="linkish" type="submit">Sign out</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if sessions | length > 1 %}
+  <form method="post" action="/profile/sessions/revoke-others"
+        data-confirm="Sign out every other session? You will stay signed in here.">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <button type="submit">Sign out everywhere else</button>
+  </form>
+  {% endif %}
+</section>
+<section class="narrow">
+  <h2>{{ words.Tenants }} you can see</h2>
+  <ul class="dca">
+    {% for m in auth.memberships %}
+    <li><strong>{{ m.name }}</strong> — {{ role_labels[m.role] }}
+      {% if m.tenant_id == auth.active_tenant_id %}<span class="badge">active</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <p class="note">Manage people under <a href="/admin">Admin</a>.</p>
+</section>
+{# Yours, not a tenant's: a key reaches the ones you give it and never does more
+   in one than you can do there now — stocktake decisions.md #128. #}
+<section class="narrow" id="keys">
+  <h2>API keys</h2>
+  <p class="note">Let another app read the {{ words.tenants }} you choose
+  {%- if words.writing %}, and with write access {{ words.writing }}{% endif %}.
+  Send it as <code>Authorization: Bearer {{ key_prefix }}_…</code>.</p>
+  {% if api_keys %}
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Name</th><th>Key</th><th>Reaches</th><th>Access</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+      {% for row in api_keys %}{% set k = row.key %}
+      <tr class="{{ '' if k.active else 'muted' }}">
+        <td>{{ k.name }}</td>
+        <td><code>{{ k.prefix }}…</code></td>
+        <td>{% for tenant, role in row.reach %}{{ tenant.name }}
+          {%- if role is none %} <span class="sub">— you no longer have access</span>
+          {%- elif k.can_write and role not in write_roles %} <span class="sub">— read only here</span>{% endif %}
+          {%- if not loop.last %}<br>{% endif %}{% else %}<span class="sub">none</span>{% endfor %}</td>
+        <td>{{ 'read + write' if k.can_write else 'read only' }}</td>
+        <td class="sub">{{ k.last_used_at.strftime('%Y-%m-%d %H:%M') if k.last_used_at else 'never' }}</td>
+        <td class="rowactions">
+          {% if k.active %}
+          <form method="post" action="/keys/{{ k.id }}/revoke">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            <button class="linkish danger" type="submit">Revoke</button>
+          </form>
+          {% else %}<span class="sub">revoked</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  <form class="panel" method="post" action="/keys/new">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <label>What's it for <input name="name" placeholder="another app" required></label>
+    <fieldset>
+      <legend>{{ words.Tenants }} it can reach</legend>
+      {% for m in auth.memberships %}
+      <label class="check"><input type="checkbox" name="tenants" value="{{ m.tenant_id }}"
+             {% if m.tenant_id == auth.active_tenant_id %}checked{% endif %}>
+        {{ m.name }} <span class="sub">{{ role_labels[m.role] }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {# Only where there is something to write: an access level that changes
+       nothing is a question with no answer. #}
+    {% if words.writing %}
+    <label>Access
+      <select name="scopes">
+        <option value="read">Read only</option>
+        <option value="read,write">Read and write</option>
+      </select>
+    </label>
+    {% endif %}
+    <button type="submit">Create key</button>
+  </form>
+  <details class="tableview">
+    <summary>Endpoints</summary>
+    <pre class="note">{% include "_endpoints.html" %}
+
+A key that reaches more than one {{ words.tenant }} names one on every
+request: ?{{ words.param }}=&lt;id&gt;</pre>
+  </details>
+</section>
+  </div>
+</div>
+
+<script src="/static/colourpicker.js?v={{ asset_v }}" defer></script>
+<script src="/static/colourwheel.js?v={{ asset_v }}" defer></script>
+<script src="/static/colourtabs.js?v={{ asset_v }}" defer></script>
+
+
+{# The sign-in table is the way in, and each action opens its form here — the
+   so nothing is a page away. Each dialog INCLUDES the partial that the
+   standalone page uses, so neither can drift from the other. #}
+<dialog id="passworddialog">
+  <h2>Change password</h2>
+  {% with in_dialog = True %}{% include "_password_form.html" %}{% endwith %}
+</dialog>
+
+{% if totp_enabled %}
+<dialog id="twofactoroffdialog">
+  <h2>Turn off two-factor</h2>
+  <p class="note">You have <strong>{{ recovery_left }}</strong> recovery
+  code{{ '' if recovery_left == 1 else 's' }} left.</p>
+  {% with in_dialog = True %}{% include "_twofactor_disable.html" %}{% endwith %}
+</dialog>
+{% elif enrol %}
+<dialog id="twofactordialog">
+  <h2>Set up two-factor</h2>
+  {% with in_dialog = True %}{% include "_twofactor_enrol.html" %}{% endwith %}
+</dialog>
+{% endif %}
+
+{% if oidc_usable %}
+<dialog id="ssodialog">
+  <h2>Single sign-on</h2>
+  {% if identities %}
+  <div class="tablewrap">
+  <table class="keys">
+    <thead><tr><th>Provider</th><th>Linked</th><th></th></tr></thead>
+    <tbody>
+      {% for i in identities %}
+      <tr>
+        <th scope="row">{{ i.issuer }}</th>
+        <td>{{ i.created.strftime('%d %b %Y') }}</td>
+        <td>
+          <form method="post" action="/profile/oidc/{{ i.id }}/unlink">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            <button type="submit" class="linkish danger">Unlink</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  {%- set sso_tip %}
+    <p class="tipline">You will be sent to your provider to sign in, and
+    brought back here.</p>
+    <p class="tipline">Your password keeps working either way.</p>
+  {% endset -%}
+  <div class="optline">
+    <span>Sign in with your identity provider instead of a password.</span>
+    {%- with body = sso_tip, label = "About single sign-on" %}
+      {% include "_tip.html" %}{% endwith %}
+  </div>
+  <form method="post" action="/profile/oidc/link">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <div class="commitbar">
+      <button type="submit" class="primary">Link my provider account</button>
+      <button type="button" class="secondary" data-close-dialog>Cancel</button>
+    </div>
+  </form>
+  {% endif %}
+</dialog>
+{% endif %}
+
+<dialog id="passkeydialog">
+  <h2>Passkeys</h2>
+  {% include "_passkeys_panel.html" %}
+</dialog>
+
+{# Without scripting a dialog cannot open, so the same forms are here inline
+   and the two pages that already exist are linked. #}
+<noscript>
+  <section class="narrow">
+    <h2>Change password</h2>
+    {% include "_password_form.html" %}
+  </section>
+  <section class="narrow">
+    <h2>Two-factor authentication</h2>
+    {% if totp_enabled %}{% include "_twofactor_disable.html" %}
+    {% else %}<p><a href="/profile/2fa">Set up two-factor</a></p>{% endif %}
+  </section>
+  <p><a href="/profile/passkeys">Manage passkeys</a></p>
+</noscript>
+
+{% if passkeys_usable %}<script src="/static/passkeys.js?v={{ asset_v }}" defer></script>{% endif %}
+
+{% endblock %}

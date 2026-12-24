@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+  {% if app_css %}<link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">{% endif %}
+  {# Without these every page load 404s on /favicon.ico. The SVG carries its
+     own dark-mode rule, so the tab icon follows the browser, not the app. #}
+  <link rel="icon" href="/static/icon.svg?v={{ asset_v }}" type="image/svg+xml">
+  <link rel="alternate icon" href="/static/icon.png?v={{ asset_v }}" sizes="512x512">
+  {% if auth %}<meta name="csrf-token" content="{{ auth.session.csrf_token }}">{% endif %}
+  {# This person's colours, a rule per mode: theming.stylesheet. #}
+  {% if theme_css %}<style>{{ theme_css }}</style>{% endif %}
+  {% block head %}{% endblock %}
+</head>
+<body data-theme="{{ auth.user.theme if auth else 'auto' }}"
+      data-accent="{{ auth.user.accent if auth else 'blue' }}"
+      {% if auth %}data-idle-warning="{{ idle_warning_seconds }}"{% endif %}
+      {% if theme_css %}data-colors{% endif %}>
+  <header class="topbar">
+    {# Brand mark links home; the first nav item does too — one is the identity,
+       the other is a destination in the list. #}
+    <a class="brand" href="/" aria-label="{{ app_name }} home">
+      {% include "_brand.html" %}
+    </a>
+    {% if auth %}
+    <nav class="nav-{{ auth.user.nav_style }}">
+      {% for item in nav %}
+      <a href="{{ item.href }}" {% if item.key == active_nav %}class="on"{% endif %}
+         title="{{ item.label }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ item.path }}"/></svg>
+        <span>{{ item.label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    <div class="spacer"></div>
+    {% if auth and auth.role == 'viewer' %}<span class="badge">read-only</span>{% endif %}
+    {% if auth %}
+    {# App-level controls, and the reason they live in the BAR rather than on the
+       page: they must be in the same place on every screen. A control that moves
+       is a control you hunt for. Everything about what is open went the other
+       way, onto the page it acts on. #}
+    <a class="iconbtn" href="/admin" title="{{ admin_nav.label }}"
+       aria-label="{{ admin_nav.label }}"
+       {% if active_nav == 'admin' %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ admin_nav.path }}"/></svg>
+    </a>
+    {# <details> rather than a scripted menu: keyboard operable for free, and it
+       works with scripting off. `on` when you are looking at the page behind it,
+       so the profile control behaves like every other destination. #}
+    <details class="usermenu menu{{ ' on' if active_nav == 'account' }}">
+      <summary title="{{ auth.user.name }}" aria-label="Account menu for {{ auth.user.name }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/>
+        </svg>
+      </summary>
+      <div class="panel usermenupanel">
+        <p class="whoami">{{ auth.user.name }}<span class="sub">{{ auth.user.email }}</span></p>
+        {% if auth.memberships %}
+        {# Always a dropdown, even with one: it names where you are, and switching
+           is the point once there is a second. The server checks membership — a
+           forged id can't move the session. #}
+        <form method="post" action="/switch" id="pfform">
+          <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+          <label>{{ words.Tenant }}
+            <select name="tenant_id" class="pfswitch" id="pfswitch"
+                    data-current="{{ auth.active_tenant_id }}">
+              {% for m in auth.memberships %}
+              <option value="{{ m.tenant_id }}" {% if m.tenant_id == auth.active_tenant_id %}selected{% endif %}>{{ m.name }}</option>
+              {% endfor %}
+              <option value="new">+ New {{ words.tenant }}…</option>
+            </select>
+          </label>
+          <noscript><button type="submit">Switch</button></noscript>
+        </form>
+        {% endif %}
+        {# Two buttons on one row, under the switcher: they are the menu's
+           actions, and a link above a differently-shaped button read as two
+           unrelated things. #}
+        <div class="menuactions">
+          <a class="button secondary" href="/profile">Settings</a>
+          <form method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+            <button class="secondary" type="submit">Log out</button>
+          </form>
+        </div>
+      </div>
+    </details>
+    {% endif %}
+  </header>
+  <main>
+    {# Codes nobody has saved are codes nobody has, so this is a banner rather
+       than a line on a page they have no reason to visit. Dismissable, but
+       only for THIS session: it returns at the next sign-in, because the
+       account is still one forgotten password away from being unreachable. #}
+    {% if auth and not auth.user.recovery_codes_seen_at
+          and not auth.session.codes_banner_hidden %}
+    <div class="banner">
+      <span><strong>You have no saved recovery codes.</strong> They are how you
+        get back in if you forget your password or lose your authenticator.</span>
+      <form method="post" action="/profile/recovery">
+        <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+        <button type="submit">Generate them now</button>
+      </form>
+      <form method="post" action="/profile/recovery/later">
+        <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+        <button type="submit" class="secondary" aria-label="Dismiss until next sign-in">
+          Not now</button>
+      </form>
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  {% if auth %}
+  {# The idle warning. Hidden until the session is nearly over, at which point it
+     blurs the page behind it: blurring is not something you ask for, it is what
+     happens when you have stopped being there.
+
+     A modal <dialog>, because it can arrive while another one is open. A modal
+     sits in the top layer and makes the rest of the page inert, so a warning
+     that was an ordinary element under it could not be pressed, and whatever was
+     being typed went with the session. The countdown is a timer, not a live
+     region: the warning is read out once as it opens, rather than every second. #}
+  <dialog id="idlewarn" role="alertdialog"
+          aria-labelledby="idlewarn-title" aria-describedby="idlewarn-body">
+    <h2 id="idlewarn-title">Still there?</h2>
+    <p id="idlewarn-body">You'll be signed out in
+      <strong id="idlewarn-countdown" role="timer">0:00</strong>.</p>
+    <div class="commitbar">
+      <button type="button" id="idlewarn-stay">Stay signed in</button>
+      <button type="button" id="idlewarn-out" class="secondary">Log out now</button>
+    </div>
+  </dialog>
+  <form id="idlewarn-logout" method="post" action="/logout" hidden>
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+  </form>
+  <script src="/static/idle.js?v={{ asset_v }}" defer></script>
+  {% endif %}
+  {# OUTSIDE the session check, unlike the one above. The setup wizard renders
+     with `auth` as None deliberately (see setup_base.html), and it carries `?`
+     tips — which are `details.menu` panels. The file no-ops when there is no
+     switcher and no menu to wire up. #}
+  <script src="/static/topbar.js?v={{ asset_v }}" defer></script>
+  <script src="/static/localtime.js?v={{ asset_v }}" defer></script>
+  <script src="/static/confirm.js?v={{ asset_v }}" defer></script>
+  <script src="/static/dialogs.js?v={{ asset_v }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
