@@ -9,6 +9,8 @@
 <ul class="plainlist">
   {% for one in seedlings or [] %}<li class="seedling">{{ one.name }}</li>{% endfor %}
 </ul>
+{% set connect = connect_offer(auth) %}
+{% if connect %}<div class="commitbar"><a class="button secondary" href="/admin/apps">{{ connect }}</a></div>{% endif %}
 {% if harvests %}
 {% if tiles_shown %}{{ tiles(tiles_shown) }}{% endif %}
 <h2 class="tablehead">Harvests

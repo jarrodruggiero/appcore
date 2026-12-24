@@ -4,6 +4,7 @@ the page says when it goes wrong."""
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from decimal import Decimal
 
@@ -294,6 +295,31 @@ def test_a_member_may_fetch_and_only_an_owner_connects(nursery, signed_in, sign_
     assert connect(member).status_code == 403
     assert viewer.submit(f"{APPS}/nursery/sync").status_code == 403
     assert "Fetch now" in member.get(APPS).text and "Fetch now" not in viewer.get(APPS).text
+
+
+def test_an_app_is_offered_until_it_is_connected(nursery, signed_in, sign_in, people, shell,
+                                                 monkeypatch):
+    monkeypatch.setitem(shell.siblings, "orchard",
+                        replace(shell.siblings["nursery"], key="orchard", name="Orchard"))
+    monkeypatch.setattr(type(shell.settings.links), "orchard", ADDRESS, raising=False)
+
+    def offered(browser) -> list[str]:
+        return re.findall(r"Connect [^<]+", browser.get("/").text)
+
+    assert offered(signed_in) == ["Connect Nursery or Orchard"]
+    # A member would be refused, so nothing is offered to one.
+    assert offered(sign_in(people.member)) == []
+
+    # A key was taken, and what to read with it hasn't been chosen.
+    nursery.shops.append({"id": 8, "name": "Market stall", "access": "read"})
+    connect(signed_in)
+    assert offered(signed_in) == ["Connect Nursery or Orchard"]
+    signed_in.submit(f"{APPS}/nursery/choose", remote_id=7)
+    assert offered(signed_in) == ["Connect Orchard"]
+
+    nursery.shops.pop()
+    signed_in.submit(f"{APPS}/orchard/connect", api_key="nur_key")
+    assert offered(signed_in) == []
 
 
 @pytest.mark.visual

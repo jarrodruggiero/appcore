@@ -319,6 +319,7 @@ class Shell:
             "app_key": self.key,
             "key_prefix": self.key_prefix,
             "siblings": tuple(self.siblings.values()),
+            "connect_offer": lambda ctx: links.offer(self, ctx),
             "words": self.words,
             "role_labels": self.words.role_labels,
             "brand": self.brand,
