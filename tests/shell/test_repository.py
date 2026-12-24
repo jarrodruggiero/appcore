@@ -6,6 +6,7 @@ rule is shown the thing it refuses.
 
 from __future__ import annotations
 
+import datetime as dt
 import subprocess
 import sys
 from dataclasses import replace
@@ -13,8 +14,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from demo.main import shell as demo
 
-from appcore.shell import scaffold
+from appcore.shell import configfile, scaffold
+from appcore.shell.configfile import KEY_LINE
 from appcore.shell.testing.guards import (
     Guarded,
     test_every_default_the_shipped_config_writes_down_is_the_default,
@@ -202,6 +205,61 @@ def test_the_shipped_config_has_what_this_app_adds(root):
     assert yaml.safe_load(shipped) == {
         "app_name": "demo", "timezone": "Australia/Melbourne", "auth": None,
         "database": {"type": "sqlite", "path": "/data/demo.db"}}
+
+
+def _another(option):
+    """A value of its kind that the file isn't already showing."""
+    return {"text": "Another", "url": "https://nursery.example.test", "int": 3,
+            "date": dt.date(2020, 1, 5), "bool": option.name != "auth.cookie_secure",
+            "choice": option.choices and option.choices[0],
+            "list": ["10.20.0.0/16", "fd00::/8"]}[option.kind]
+
+
+def _explanations(config: str) -> list[str]:
+    return [line for line in config.splitlines()
+            if line.lstrip().startswith("#") and not KEY_LINE.match(line)]
+
+
+@pytest.mark.parametrize("option", demo.config.options, ids=lambda one: one.name)
+def test_a_setting_is_written_where_the_shipped_config_explains_it(root, monkeypatch, option):
+    """Uncommented in its place. Added after its section it is under the next one's
+    heading, and a new section took the last one's commented settings for its own."""
+    config = root / "config.yaml"
+    monkeypatch.setattr(configfile, "CONFIG_FILE", str(config))
+    shipped, value = config.read_text(encoding="utf-8"), _another(option)
+
+    demo.config.save({option.name: value})
+
+    after = config.read_text(encoding="utf-8")
+    read = yaml.safe_load(after)
+    for key in option.path:
+        read = read[key]
+    assert read == (str(value) if option.kind == "date" else value)
+    before, now = written_settings(shipped), written_settings(after)
+    assert list(now) == list(before)
+    own = {".".join(option.path[:deep + 1]) for deep in range(len(option.path))}
+    assert {name for name in now if now[name] != before[name]} <= own
+    assert _explanations(after) == _explanations(shipped)
+
+
+def test_what_the_wizard_was_told_is_written_where_the_shipped_config_explains_it(
+        root, monkeypatch):
+    config = root / "config.yaml"
+    monkeypatch.setattr(configfile, "CONFIG_FILE", str(config))
+    shipped = config.read_text(encoding="utf-8")
+    told = {"database": {"type": "postgres", "host": "postgres", "name": "demo", "user": "demo"},
+            "timezone": "Europe/Dublin", "features": {"compost": False},
+            "auth": {"trusted_proxies": ["10.20.0.0/16"], "cookie_secure": True},
+            "links": {"nursery": "http://nursery:8000"}}
+
+    demo.config.write_tree(told)
+
+    after = config.read_text(encoding="utf-8")
+    assert list(written_settings(after)) == list(written_settings(shipped))
+    assert _explanations(after) == _explanations(shipped)
+    read = yaml.safe_load(after)
+    assert {key: read[key] for key in told} == {
+        **told, "database": told["database"] | {"path": "/data/demo.db"}}
 
 
 def test_an_edit_or_a_moved_pin_makes_the_shared_files_stale(root, app_shell):

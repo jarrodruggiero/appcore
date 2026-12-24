@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 import tempfile
 import urllib.parse
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -436,8 +438,95 @@ def _merge(target: Any, values: dict[str, Any]) -> None:
             _merge(target[key], value)
         elif isinstance(value, list):
             target[key] = [_quoted(item) for item in value]
+        elif isinstance(value, dt.date):
+            # As text: a bare date reads back as one, or as a string, by loader.
+            target[key] = value.isoformat()
         else:
             target[key] = _quoted(value)
+
+
+# A line that names a setting, commented out or not. A commented one's depth is where
+# its key starts once the `# ` is taken off: `#   hour: 3` is one level down.
+KEY_LINE = re.compile(r"^(\s*)(#\s)?(\s*)([a-z_][a-z0-9_]*):(?:\s+(.*?))?(?:\s+#.*)?$")
+
+
+@dataclass(frozen=True)
+class Line:
+    at: int                    # which line of the file, from 0
+    path: tuple[str, ...]
+    depth: int
+    commented: bool
+    value: str | None          # as written; None for a heading
+
+
+def lines(config: str) -> Iterator[Line]:
+    """Every line of the file that names a setting."""
+    above: list[tuple[int, str]] = []
+    for at, raw in enumerate(config.splitlines()):
+        found = KEY_LINE.match(raw)
+        if not found:
+            continue
+        lead, hashed, extra, key, value = found.groups()
+        depth = len(lead) + (len(extra) if hashed else 0)
+        while above and above[-1][0] >= depth:
+            above.pop()
+        yield Line(at, (*(one for _, one in above), key), depth, bool(hashed), value or None)
+        if not value:
+            above.append((depth, key))
+
+
+def _paths(values: dict[str, Any], above: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:
+    """Each setting and the headings over it, a heading before what is under it."""
+    for key, value in values.items():
+        yield (*above, key)
+        if isinstance(value, dict):
+            yield from _paths(value, (*above, key))
+
+
+def _opened(config: str, values: dict[str, Any]) -> str:
+    """`config`, with a line for each of these settings where it already explains it.
+
+    A commented default is uncommented; what the file has never heard of goes first
+    under its heading, or last in the file.
+    """
+    out = config.splitlines()
+    for path in _paths(values):
+        # Read again each time: a line put in moves the ones after it.
+        found = {one.path: one for one in lines("\n".join(out))}
+        mine, over = found.get(path), found.get(path[:-1])
+        if mine and mine.commented:
+            before, after = out[mine.at].split("#", 1)
+            out[mine.at] = before + after[1:]
+        elif not mine and over:
+            out.insert(over.at + 1, f"{' ' * (over.depth + 2)}{path[-1]}:")
+        elif not mine:
+            out += ["", f"{path[-1]}:"]
+    return "\n".join(out) + "\n"
+
+
+def _with(config: str, values: dict[str, Any]) -> str:
+    data = _yaml().load(config) or {}
+    _merge(data, values)
+    return render(data)
+
+
+def written(config: str, values: dict[str, Any]) -> str:
+    """`config` with these set, each where the file already explains it.
+
+    Left to itself ruamel puts a new setting after its section's last comment, which is
+    under the next section's heading, and a new section above the comments of the one
+    before. So a line is opened for each first. That works on the text, so it is held to
+    what ruamel alone would have written: the same settings, or its version is kept.
+    """
+    import yaml as as_read  # noqa: PLC0415 - writer only
+    from ruamel.yaml.error import YAMLError  # noqa: PLC0415 - writer only
+
+    plain = _with(config, values)
+    try:
+        placed = _with(_opened(config, values), values)
+    except YAMLError:
+        return plain
+    return placed if as_read.safe_load(placed) == as_read.safe_load(plain) else plain
 
 
 def render(values: dict[str, Any]) -> str:
@@ -480,39 +569,17 @@ class ConfigFile:
     def save(self, values: dict[str, Any]) -> None:
         """Write the given `{option name: typed value}` back to config.yaml.
 
-        Only the scalars named are touched; every other line, comment and blank
-        keeps its place. Written to a temporary file and renamed, so an interrupted
-        save cannot leave a half-written config behind.
+        Only the settings named are touched; every other line, comment and blank
+        keeps its place.
         """
-        path = config_path()
-        yaml = _yaml()
-        with path.open("r", encoding="utf-8") as handle:
-            data = yaml.load(handle) or {}
-
+        tree: dict[str, Any] = {}
         for name, value in values.items():
-            option = self.by_name[name]
-            cursor = data
-            for key in option.path[:-1]:
-                if key not in cursor or not isinstance(cursor[key], dict):
-                    cursor[key] = {}
-                cursor = cursor[key]
-            # Dates round-trip as strings; ruamel would otherwise emit a bare date
-            # that reads back as a string on some loaders. `_quoted` covers the
-            # other end of the same problem — see the note beside it.
-            if isinstance(value, dt.date):
-                cursor[option.path[-1]] = value.isoformat()
-            elif isinstance(value, list):
-                cursor[option.path[-1]] = [_quoted(item) for item in value]
-            else:
-                cursor[option.path[-1]] = _quoted(value)
-
-        tmp = path.with_name(f".{path.name}.new")
-        try:
-            with tmp.open("w", encoding="utf-8") as handle:
-                yaml.dump(data, handle)
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+            *over, key = self.by_name[name].path
+            section = tree
+            for heading in over:
+                section = section.setdefault(heading, {})
+            section[key] = value
+        self._write(config_path().read_text(encoding="utf-8"), tree)
 
     def write_tree(self, values: dict[str, Any]) -> None:
         """Merge a nested dict into config.yaml, creating the file if it is absent.
@@ -527,26 +594,17 @@ class ConfigFile:
         anybody reads, and one born without its comments never grows them back.
         """
         path = config_path()
-        yaml = _yaml()
+        source = path if path.exists() else self.template()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._write(source.read_text(encoding="utf-8") if source else "", values)
 
-        if path.exists():
-            with path.open("r", encoding="utf-8") as handle:
-                data = yaml.load(handle) or {}
-        else:
-            template = self.template()
-            if template is not None:
-                with template.open("r", encoding="utf-8") as handle:
-                    data = yaml.load(handle) or {}
-            else:
-                data = {}
-            path.parent.mkdir(parents=True, exist_ok=True)
-
-        _merge(data, values)
-
+    def _write(self, config: str, values: dict[str, Any]) -> None:
+        """Beside the file and then over it, so an interrupted save cannot leave a
+        half-written one."""
+        path = config_path()
         tmp = path.with_name(f".{path.name}.new")
         try:
-            with tmp.open("w", encoding="utf-8") as handle:
-                yaml.dump(data, handle)
+            tmp.write_text(written(config, values), encoding="utf-8")
             os.replace(tmp, path)
         finally:
             tmp.unlink(missing_ok=True)
