@@ -21,8 +21,12 @@ it twice.
 [% endfor %]
     ```
 
-2. **Make a key in the other app:** from the menu under your name, **Settings →
-   API keys → Create key**, read only.
+2. **Make a key in the other app,** read only:
+
+[% for one in siblings %]
+    - in [[ one.name ]]: **[[ one.keys ]] → Create key**
+[% endfor %]
+
 3. **Paste it** in [[ app ]], under **Admin → Linked apps**. If the key reaches more
    than one [[ siblings | map(attribute="noun") | join(" or ") ]], you are asked which to read.
 
@@ -33,8 +37,8 @@ and when somebody presses **Fetch now**. Each answer is saved with its date, so 
 page never waits on another app, and never goes blank because one is down: you
 see the last figures and how old they are.
 
-It only reads. A key does no more than the person who made it can do, and it can
-be revoked in the other app at any time without touching anything here.
+It only reads, and the key can be revoked in the other app at any time without
+touching anything here.
 
 **Disconnecting** keeps what was sent and stops updating it.
 
