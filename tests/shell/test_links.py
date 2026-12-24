@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from appcore.shell import links, tenancy
 from appcore.shell.tables import t
+from appcore.shell.testing import said
 
 ADDRESS = "http://nursery.example.test:8000"
 APPS = "/admin/apps"
@@ -99,6 +100,17 @@ def test_the_key_is_never_shown_again(nursery, signed_in):
     page = signed_in.get(APPS).text
     assert "Greenhouse" in page and "Connected" in page
     assert "nur_a-secret" not in page
+
+
+def test_each_app_says_where_its_own_keys_are_made(nursery, signed_in, shell, monkeypatch):
+    """They are not all in the same place, and it is the other app somebody is about
+    to go looking in."""
+    assert ("In Nursery: the menu under your name → Settings → API keys → Create key, read only."
+            in said(signed_in.get(APPS)))
+    moved = replace(shell.siblings["nursery"], keys="Admin → This shop")
+    monkeypatch.setitem(shell.siblings, "nursery", moved)
+    assert ("In Nursery: Admin → This shop → Create key, read only."
+            in said(signed_in.get(APPS)))
 
 
 def test_a_key_to_two_things_asks_which(nursery, signed_in, session_factory):

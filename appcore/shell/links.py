@@ -66,6 +66,9 @@ class Sibling:
     # Save it. The session is bound to the link's tenant.
     store: Callable[[Any, Any, Any], None]        # (db, link, what fetch returned)
     nouns: str = ""
+    # Where somebody goes in that app to make a key, in its own words: this app
+    # sends them there, and they are not all in the same place.
+    keys: str = "the menu under your name → Settings → API keys"
 
     @property
     def collection(self) -> str:

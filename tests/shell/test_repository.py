@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -154,6 +155,25 @@ def test_the_guides_are_about_this_app(root):
     assert "the parts you can leave out: Compost" in setup and "where Nursery is." in setup
     assert "localhost:8009" in deploy and "ghcr.io/jarrodruggiero/demo:latest" in deploy
     assert "| **Garden admin** | manages the settings and people |" in invitations
+
+
+def test_the_guide_to_linked_apps_sends_people_to_each_ones_keys(root, app_shell, monkeypatch):
+    nursery = app_shell.siblings["nursery"]
+    orchard = replace(nursery, key="orchard", name="Orchard", noun="row",
+                      keys="Admin → This orchard")
+    monkeypatch.setattr(app_shell, "siblings", {"nursery": nursery, "orchard": orchard})
+    guide = scaffold.files(app_shell, root)["docs/guides/linked-apps.md"]
+    steps = guide[guide.index("## Connecting one"):guide.index("## What it does then")]
+    assert steps.endswith("""
+2. **Make a key in the other app,** read only:
+
+    - in Nursery: **the menu under your name → Settings → API keys → Create key**
+    - in Orchard: **Admin → This orchard → Create key**
+
+3. **Paste it** in Demo, under **Admin → Linked apps**. If the key reaches more
+   than one shop or row, you are asked which to read.
+
+""")
 
 
 def test_a_page_says_nothing_it_was_not_told(root):
