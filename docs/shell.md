@@ -1,0 +1,90 @@
+# Building an application on the shell
+
+The shell is everything a self-hosted application needs around what it is
+actually for: accounts and invitations, sign-in with a second factor, passkeys
+and an identity provider, several tenants and who may do what in each, a profile
+page with themes, an admin page with every setting on it, a first-run wizard,
+API keys, metrics, and a stylesheet.
+
+```toml
+dependencies = ["appcore[shell]"]
+```
+
+`tests/shell/demo` is a complete application on it, in about two hundred lines.
+
+## The one object
+
+```python
+shell = Shell(
+    key="demo", name="Demo", app_dir=Path(__file__).parent,
+    settings=load_config(DemoSettings),
+    words=Words("garden", about="One for each patch of ground."),
+    brand=Brand(name="demo", mark='<path class="top" d="M4 20h16"/>…'),
+    nav=(NavItem("home", "Garden", "/", "M4 20h16M12 20V8"),),
+    docs_url="https://example.com/demo/docs", key_prefix="dmo",
+)
+app = shell.app
+
+
+@app.post("/beds")
+async def add_bed(request: Request, name: str = Form(...)):
+    with shell.scoped(request) as (ctx, db):      # signed in, and one garden's rows
+        await auth.verify_csrf(request, db)
+        require_write(ctx)
+        db.add(Bed(name=name))
+    return shell.redirect("/")
+```
+
+`words` is the noun for a tenant. It names the tables, the addresses and every
+sentence, so nothing in the shell says "tenant" to anybody.
+
+## Tables
+
+```python
+tables = declare("garden", tenant=GardenColumns)
+
+class Bed(tables.Scoped, Base):                   # that is the whole registration
+    __tablename__ = "bed"
+```
+
+A model with `Scoped` belongs to a tenant. Every query on a bound session is
+filtered to it, updates and deletes too, and a session bound to nothing refuses
+to read one. The application writes its own migrations: `migrations/env.py` is a
+call to `migrating.run`.
+
+## What an application may add
+
+| | |
+| --- | --- |
+| `options` | its own settings, on the admin page beside the shared ones |
+| `features` | parts that can be switched off; their pages answer 410 and delete nothing |
+| `siblings` | the other applications it reads from ([links](#reading-from-another-application)) |
+| `housekeeping` | steps for the nightly run |
+| `series` | its own metrics |
+| `tenant_form`, `tenant_context` | extra fields on the tenant, with `_tenant_fields.html` |
+| `_endpoints.html` | its API, listed on the profile page |
+| `static/app.css` | its own styles, loaded after the shared ones |
+
+## Reading from another application
+
+A `Sibling` says what to ask another application for, and how to save it. Whoever
+runs the install sets the address, because this server makes a request to it; the
+owner of a tenant pastes a read key, because the figures are theirs. Answers are
+saved with their date, so a page never waits on another application and never goes
+blank because one is down.
+
+## Testing
+
+`appcore[testing]` brings the fixtures, and three modules of checks:
+
+- `shell.testing.guards` reads the repository and the running application: the pin,
+  the images, the settings and where they are documented, tables nobody scoped,
+  routes that check nothing, templates with what went wrong before.
+- `shell.testing.walk` visits every route, as an owner, a member, a viewer and
+  nobody: that pages open, that a viewer changes nothing and is offered nothing
+  they would be refused, that nothing is written without the token, and that no
+  input breaks anything.
+- `shell.testing.browser` measures pages in a real browser at two widths.
+
+Each guard is shown the thing it refuses in `tests/shell/test_guards.py`. The
+shell's own routes are walked there too, so an application only walks its own.

@@ -28,6 +28,7 @@ app = create_app(settings)
 | `app` | The FastAPI factory: templates, static files, health endpoints |
 | `oidc` | Sign-in delegated to an identity provider, as a relying party |
 | `testing` | A provider that really signs, for testing federation |
+| `shell` | An extra: a whole application with nothing in it. Accounts, tenancy, settings, a setup wizard and the look they share. [How to build on it](docs/shell.md) |
 
 ## Where the line is
 
@@ -52,9 +53,10 @@ names the setting. That rule is enforced by a test.
 Applications pin a revision rather than a released version:
 
 ```toml
-dependencies = [
-    "appcore @ git+https://github.com/jarrodruggiero/appcore@<sha-or-tag>",
-]
+dependencies = ["appcore[shell]"]
+
+[tool.uv.sources]
+appcore = { git = "https://github.com/jarrodruggiero/appcore", rev = "<full sha>" }
 ```
 
 ## Licence

@@ -30,11 +30,20 @@ storage, linking and provisioning are the caller's, because those are decisions
 about an application's users rather than about the protocol. Duplication across
 applications is sometimes the right answer, and that page says when.
 
+`shell/` is the exception, and an extra: accounts, tenancy, settings, the setup
+wizard and the pages they need, for applications that are meant to be the same.
+[`docs/shell.md`](docs/shell.md) is how one is built on it, and
+`tests/shell/demo` is one. A change to a table or a page in there reaches every
+application, so say it in the commit message.
+
 ## Working on it
 
 ```sh
 uv sync --dev
-uv run pytest          # 20 tests, no network
+uv run pytest                      # no network; -n 6 to share it out
+uv run pytest -m hostile -n 6      # every field of every route, sent rubbish
+uv run pytest -m visual            # needs a Chrome
+APPCORE_TEST_DB=postgres uv run pytest tests/shell     # and PGHOST and the rest
 uv run ruff check .
 ```
 
