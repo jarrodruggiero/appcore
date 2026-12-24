@@ -59,6 +59,13 @@ def the_link(session_factory):
         return links.find(db, "nursery")
 
 
+def links_kept(session_factory) -> list[tuple]:
+    """Every garden's, in the order they were made."""
+    with tenancy.unscoped_session(session_factory) as db:
+        return [(link.id, link.tenant_id, link.key, link.remote_id)
+                for link in db.scalars(select(t.Link).order_by(t.Link.id))]
+
+
 def grown(session_factory, tenant_id=None):
     with reading(session_factory, tenant_id) as db:
         return sorted(one.name for one in db.scalars(select(Seedling)))
@@ -259,6 +266,74 @@ def test_a_link_cut_while_waiting_stores_nothing(nursery, signed_in, session_fac
                         replace(shell.siblings["nursery"], fetch=cut))
     assert links.sync(shell, people.tenant, "nursery") == "Nursery isn't connected."
     assert grown(session_factory) == ["tomato"]
+
+
+@pytest.fixture
+def visitor(nursery, signed_in, sign_in, people, session_factory):
+    """The owner of one garden, who may only look at the other. Both are connected."""
+    connect(signed_in)
+    with session_factory() as db:
+        db.add(t.Member(tenant_id=people.tenant, user_id=people.stranger, role="viewer"))
+        db.commit()
+    browser = sign_in(people.stranger, tenant=people.elsewhere)
+    connect(browser, "nur_theirs")
+    nursery.shops.append({"id": 9, "name": "Market stall", "access": "read"})
+    return browser
+
+
+def while_it_waits(monkeypatch, nursery, session_factory, happens) -> None:
+    """Something else, from another tab, before the other app has answered."""
+    def slow(request):
+        with session_factory() as db:
+            happens(db)
+            db.commit()
+        return nursery(request)
+
+    monkeypatch.setattr(sibling, "_send", slow)
+
+
+@pytest.mark.parametrize("path, fields", [("connect", {"api_key": "nur_newer"}),
+                                          ("choose", {"remote_id": "9"})])
+def test_switching_garden_while_it_waits_changes_neither(
+        nursery, visitor, people, session_factory, monkeypatch, path, fields):
+    """What somebody started in their own garden must not land in the one they moved
+    to while the other app was slow."""
+    with tenancy.unscoped_session(session_factory) as db:
+        if path == "connect":           # nothing of their own in the way of it
+            db.delete(db.scalar(select(t.Link).where(t.Link.tenant_id == people.elsewhere)))
+    kept = links_kept(session_factory)
+    while_it_waits(monkeypatch, nursery, session_factory, lambda db: setattr(
+        db.scalar(select(t.UserSession).where(t.UserSession.user_id == people.stranger)),
+        "active_tenant_id", people.tenant))
+
+    answer = visitor.submit(f"{APPS}/nursery/{path}", **fields)
+
+    assert answer.status_code == 409
+    assert "switched garden" in answer.text
+    assert links_kept(session_factory) == kept
+
+
+@pytest.mark.parametrize("path, fields", [("connect", {"api_key": "nur_newer"}),
+                                          ("choose", {"remote_id": "9"})])
+def test_somebody_who_stops_being_an_owner_while_it_waits_changes_nothing(
+        nursery, visitor, people, session_factory, monkeypatch, path, fields):
+    kept = links_kept(session_factory)
+    while_it_waits(monkeypatch, nursery, session_factory, lambda db: setattr(
+        db.scalar(select(t.Member).where(t.Member.tenant_id == people.elsewhere)),
+        "role", "member"))
+
+    assert visitor.submit(f"{APPS}/nursery/{path}", **fields).status_code == 403
+    assert links_kept(session_factory) == kept
+
+
+def test_choosing_from_a_link_cut_meanwhile_says_so(nursery, visitor, people, session_factory,
+                                                    monkeypatch):
+    while_it_waits(monkeypatch, nursery, session_factory, lambda db: tenancy.bind_unchecked(
+        db, people.elsewhere).delete(links.find(db, "nursery")))
+
+    answer = visitor.submit(f"{APPS}/nursery/choose", remote_id="9")
+
+    assert answer.status_code == 404 and "Nursery isn" in answer.text
 
 
 def test_a_member_may_fetch_and_only_an_owner_connects(nursery, signed_in, sign_in, people):
