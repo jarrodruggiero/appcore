@@ -35,7 +35,7 @@
   that isn't your phone.</p>
   <pre class="panel codes">{% for c in new_codes %}{{ c }}
 {% endfor %}</pre>
-  <p class="note"><a href="/profile">Done — I've saved them</a></p>
+  <div class="commitbar"><a class="button" href="/profile">I've saved them</a></div>
 </section>
 {% endif %}
 
@@ -226,14 +226,13 @@
   {{ absolute_days | plural('day') }} regardless. Lost a device? Sign it out here.</p>
   <div class="tablewrap">
   <table>
-    <thead><tr><th>Device</th><th>Address</th><th>Last used</th><th>Started</th><th></th></tr></thead>
+    <thead><tr><th>Device</th><th>Last used</th><th></th></tr></thead>
     <tbody>
       {% for s in sessions %}
       <tr>
-        <td>{{ s.device }}{% if s.current %} <span class="badge">this one</span>{% endif %}</td>
-        <td>{{ s.ip }}</td>
-        <td>{{ s.last_seen.strftime('%a %d %b %H:%M') }}</td>
-        <td>{{ s.started.strftime('%d %b') }}</td>
+        <td class="words">{{ s.device }}{% if s.current %} <span class="badge">this one</span>{% endif %}
+          <span class="sub">{{ s.ip }} · since {{ s.started.strftime('%d %b') }}</span></td>
+        <td>{{ s.last_seen.strftime('%d %b %H:%M') }}</td>
         <td class="rowactions">
           {% if not s.current %}
           <form method="post" action="/profile/sessions/{{ s.id }}/revoke">
@@ -275,12 +274,11 @@
   {% if api_keys %}
   <div class="tablewrap">
   <table>
-    <thead><tr><th>Name</th><th>Key</th><th>Reaches</th><th>Access</th><th>Last used</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Reaches</th><th>Access</th><th>Last used</th><th></th></tr></thead>
     <tbody>
       {% for row in api_keys %}{% set k = row.key %}
       <tr class="{{ '' if k.active else 'muted' }}">
-        <td>{{ k.name }}</td>
-        <td><code>{{ k.prefix }}…</code></td>
+        <td class="words">{{ k.name }} <span class="sub"><code>{{ k.prefix }}…</code></span></td>
         <td>{% for tenant, role in row.reach %}{{ tenant.name }}
           {%- if role is none %} <span class="sub">— you no longer have access</span>
           {%- elif k.can_write and role not in write_roles %} <span class="sub">— read only here</span>{% endif %}
@@ -429,9 +427,9 @@ request: ?{{ words.param }}=&lt;id&gt;</pre>
   <section class="narrow">
     <h2>Two-factor authentication</h2>
     {% if totp_enabled %}{% include "_twofactor_disable.html" %}
-    {% else %}<p><a href="/profile/2fa">Set up two-factor</a></p>{% endif %}
+    {% else %}<p><a class="button secondary" href="/profile/2fa">Set up</a></p>{% endif %}
   </section>
-  <p><a href="/profile/passkeys">Manage passkeys</a></p>
+  <p><a class="button secondary" href="/profile/passkeys">Passkeys</a></p>
 </noscript>
 
 {% if passkeys_usable %}<script src="/static/passkeys.js?v={{ asset_v }}" defer></script>{% endif %}

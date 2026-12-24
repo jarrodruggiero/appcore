@@ -99,8 +99,8 @@ everywhere. In a table whose heading names the currency, `money` writes an amoun
 symbol. All four are blurred on a page left idle, and an amount written any other way
 goes through `covered` so that it is too. The walk refuses a page with one that isn't.
 A `<select data-shows-kinds>` shows only the fields marked
-with the kind chosen. On a phone the cell marked `words` wraps, so that the figures
-beside it stay on the screen.
+with the kind chosen. The cell marked `words` says what a row is, with a `.sub` in it
+on a second line. It wraps, so that the figures and buttons beside it stay on the screen.
 
 ## Charts
 

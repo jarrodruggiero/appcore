@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Passkeys — {{ app_name }}{% endblock %}
 {% block content %}
+<a class="backlink button secondary" href="/profile">&larr; Profile</a>
 <h1>Passkeys</h1>
 <p class="sub">Sign in with your fingerprint, face or device PIN instead of a
 password.</p>
@@ -11,6 +12,5 @@ password.</p>
 
 {% include "_passkeys_panel.html" %}
 
-<p class="note"><a href="/profile">Back to your account</a></p>
 {% if passkeys_usable %}<script src="/static/passkeys.js?v={{ asset_v }}" defer></script>{% endif %}
 {% endblock %}

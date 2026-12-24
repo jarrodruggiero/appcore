@@ -173,6 +173,8 @@ def test_a_page_that_never_asks_who_is_there_is_found():
     ('<form method="post" action="/beds/1/delete" id="f">_csrf</form><button form="f">x</button>',
      "not red"),
     ('<button class="secondary danger">Go</button>', "at once"),
+    ('<div class="commitbar"><button>Go</button> <a class="wide" href="/x">Cancel</a></div>',
+     "among the buttons"),
 ])
 def test_what_went_wrong_in_a_template_before_is_found(template, says):
     assert says in template_problems("t.html", template)[0]
@@ -180,7 +182,8 @@ def test_what_went_wrong_in_a_template_before_is_found(template, says):
 
 def test_an_ordinary_template_is_left_alone():
     assert template_problems("t.html", """{% block title %}{{ name }}{% endblock %}
-        <a class="button" href="/x">Go</a> {{ cash(s) }}
+        <a class="button" href="/x">Go</a> {{ cash(s) }} <p>Or <a href="/y">sign in</a>.</p>
+        <div class="commitbar"><a class="wide button secondary" href="/x">Cancel</a></div>
         <form method="post" action="/x"><input name="_csrf" value="{{ t }}"></form>""") == []
 
 
