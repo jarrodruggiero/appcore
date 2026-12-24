@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import Column, Numeric
 
 from appcore.shell import money
+from appcore.shell.shell import covered
 
 PRICE = Column("price", Numeric(12, 2))
 
@@ -25,6 +26,7 @@ def test_an_amount_says_which_money_it_is(value, currency, said):
     (None, "—"), (1e40, "$" + f"{int(1e40):,}")])
 def test_to_the_dollar(value, said):
     assert money.whole(value) == said
+    assert money.whole_plain(value) == said.replace("$", "")
 
 
 def test_digits_alone():
@@ -61,9 +63,14 @@ def test_a_message_does_not_repeat_a_pasted_page():
     assert len(str(caught.value)) < 120
 
 
+def test_a_figure_is_text_and_not_markup():
+    assert covered("<b>4</b>") == '<span class="m">&lt;b&gt;4&lt;/b&gt;</span>'
+
+
 @pytest.mark.parametrize("name, value, said", [
     ("money", Decimal("1.5"), "1.50"), ("cash", Decimal("1.5"), "$1.50"),
-    ("cash", None, "—"), ("whole", Decimal("1.5"), "$2"), ("pct", Decimal("0.0725"), "+7.25%"), ("pct", None, "—"),
+    ("cash", None, "—"), ("whole", Decimal("1.5"), "$2"), ("whole_money", Decimal("1.5"), ">2<"),
+    ("pct", Decimal("0.0725"), "+7.25%"), ("pct", None, "—"),
     ("rate", Decimal("2.50"), "2.5%"), ("rate", Decimal("6.00"), "6%"), ("rate", None, "—"),
 ])
 def test_what_a_template_writes(app_shell, name, value, said):

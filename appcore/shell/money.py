@@ -71,10 +71,19 @@ def text(value, currency: str | None = None) -> str:
 def whole(value, currency: str | None = None) -> str:
     """An amount to the dollar, for a figure that was never good to the cent: a
     projection, or an estimate."""
+    return _to_the_dollar(value, symbol(currency))
+
+
+def whole_plain(value) -> str:
+    """The digits of it alone, as `plain` is of `text`."""
+    return _to_the_dollar(value, "")
+
+
+def _to_the_dollar(value, before: str) -> str:
     if value is None:
         return "—"
     number = Decimal(value).to_integral_value(rounding=ROUND_HALF_UP)
-    return f"{'-' if number < 0 else ''}{symbol(currency)}{number.copy_abs():,.0f}"
+    return f"{'-' if number < 0 else ''}{before}{number.copy_abs():,.0f}"
 
 
 def limit(column) -> Decimal:

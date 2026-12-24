@@ -41,7 +41,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from markupsafe import Markup, escape
+from markupsafe import Markup
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session as DbSession
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -334,7 +334,10 @@ class Shell:
             "app_css": (self.app_dir / "static" / "app.css").is_file(),
         })
         env.filters.update({
-            "trend": trend, "arrow": arrow, "plural": plural, "money": money_html,
+            "trend": trend, "arrow": arrow, "plural": plural,
+            # In a table, under a heading that names the currency.
+            "money": money_html, "whole_money": whole_money_html,
+            # And anywhere else.
             "cash": cash_html, "whole": whole_html, "money_plain": money.plain,
             # A figure as it goes back in its box, and a date as it is written.
             "shown": typed.shown, "said": typed.said,
@@ -624,22 +627,32 @@ def _finite(value):
 # Template filters
 # --------------------------------------------------------------------------- #
 
+def covered(figure: str) -> Markup:
+    """Somebody's own figure, as everything that prints one has to write it: a page
+    left idle blurs what is in here, and nothing else."""
+    return Markup('<span class="m">{}</span>').format(figure)
+
+
 def money_html(value) -> Markup:
     """The digits, no symbol, for table cells, whose column header names the
-    currency — money.py. Wrapped so the privacy toggle can blur it; use
-    `money_plain` inside an HTML attribute."""
-    return Markup(f'<span class="m">{escape(money.plain(value))}</span>')
+    currency — money.py. Use `money_plain` inside an HTML attribute."""
+    return covered(money.plain(value))
+
+
+def whole_money_html(value) -> Markup:
+    """The same to the dollar, for what was never good to the cent."""
+    return covered(money.whole_plain(value))
 
 
 def cash_html(value, currency: str | None = None) -> Markup:
     """The amount WITH its symbol, for headline numbers that have no column
     header to carry it."""
-    return Markup(f'<span class="m">{escape(money.text(value, currency))}</span>')
+    return covered(money.text(value, currency))
 
 
 def whole_html(value, currency: str | None = None) -> Markup:
-    """The same to the dollar, for what was never good to the cent."""
-    return Markup(f'<span class="m">{escape(money.whole(value, currency))}</span>')
+    """The same to the dollar."""
+    return covered(money.whole(value, currency))
 
 
 def trend(value: Decimal | float | None) -> str:

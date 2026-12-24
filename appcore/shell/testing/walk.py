@@ -43,7 +43,7 @@ from sqlalchemy import JSON, BigInteger, Integer, Numeric, String, TypeDecorator
 
 from appcore import Base
 
-from .. import tenancy
+from .. import money, tenancy
 from ..tables import t
 from . import HTML, all_routes, as_it_was, browser, make_key
 from .guards import calls
@@ -510,6 +510,61 @@ def _printed_well(answer, path: str) -> None:
         assert "{{" not in answer.text and "{%" not in answer.text, path
         # A value nobody had, printed. "None yet" is words; this is not.
         assert not re.search(r">\s*None\s*<|=\"None\"", answer.text), path
+        assert misprinted(answer.text) == [], path
+
+
+class _Figures(HTMLParser):
+    # `m` and `notecell` are what style.css blurs. The figures in a tip are
+    # everybody's: a threshold, or what something usually costs.
+    COVERS = {"m", "notecell", "tip"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.inside: list[tuple[str, bool]] = []
+        self.wrong: list[str] = []
+        self.in_money: set[int] = set()        # this table's columns
+        self.column = self.next = 0
+        self.cell = ""
+
+    def handle_starttag(self, tag, attrs):
+        given = dict(attrs)
+        self.inside.append((tag, tag in ("script", "style") or bool(
+            self.COVERS & set((given.get("class") or "").split()))))
+        if tag == "table":
+            self.in_money = set()
+        elif tag == "tr":
+            self.next = 0
+        elif tag in ("th", "td"):
+            self.column, self.next = self.next, self.next + int(given.get("colspan") or 1)
+            self.cell = ""
+
+    def handle_endtag(self, tag):
+        # And whatever was never closed inside it: an <input>, a <br>.
+        while any(tag == one for one, _ in self.inside) and self.inside.pop()[0] != tag:
+            pass
+        if tag == "td" and self.column in self.in_money \
+                and re.fullmatch(r"\W*[$€£¥₹]\d[\d,.]*\s*", self.cell):
+            self.wrong.append(f"{self.cell.strip()}: its heading says which money it is")
+
+    def handle_data(self, text):
+        tags = {tag for tag, _ in self.inside}
+        self.cell += text
+        if any(covers for _, covers in self.inside):
+            return
+        if "th" in tags and f"({money.REPORTING})" in text:
+            self.in_money.add(self.column)
+        elif re.search(r"[$€£¥₹]\s?\d", text) or (
+                "td" in tags and self.column in self.in_money
+                and re.fullmatch(r"\W*\d[\d,.]*\s*", text)):
+            self.wrong.append(f"{' '.join(text.split())}: it would show on a page left idle")
+
+
+def misprinted(page: str) -> list[str]:
+    """What is wrong with how a page prints somebody's money: a figure in nothing that
+    blurs, or a symbol that its column's heading has already."""
+    figures = _Figures()
+    figures.feed(page)
+    return figures.wrong
 
 
 def accepted(answer) -> bool:

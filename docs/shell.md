@@ -93,8 +93,12 @@ the year being looked at.
 
 `{% from "_tiles.html" import tiles %}` draws a row of `Tile(label, big, sub)`.
 `spreadsheet.download(name, headings, rows)` writes a CSV in which nothing is a
-formula. The filters `money`, `pct`, `rate`, `shown` and `said` write a figure the
-same way everywhere. A `<select data-shows-kinds>` shows only the fields marked
+formula. The filters `pct`, `rate`, `shown` and `said` write a figure the same way
+everywhere. In a table whose heading names the currency, `money` writes an amount and
+`whole_money` one to the dollar; anywhere else it is `cash` and `whole`, with the
+symbol. All four are blurred on a page left idle, and an amount written any other way
+goes through `covered` so that it is too. The walk refuses a page with one that isn't.
+A `<select data-shows-kinds>` shows only the fields marked
 with the kind chosen. On a phone the cell marked `words` wraps, so that the figures
 beside it stay on the screen.
 
