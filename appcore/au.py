@@ -153,19 +153,36 @@ def medicare_levy(taxable: Decimal, fy: int, *, spouse: Decimal | None = None,
     return max(levy, Decimal(0)).quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
+def low_family_income(taxable: Decimal, fy: int, *, spouse: Decimal | None = None,
+                      children: int = 0, senior: bool = False) -> bool:
+    """Whether a family has too little between them for the whole levy. More turns on
+    it than the levy: somebody it is true of repays nothing of a study loan that
+    year."""
+    nothing = Decimal(0)
+    together = whole_dollars(max(taxable, nothing)) + whole_dollars(max(spouse or nothing, nothing))
+    return (spouse is not None or children > 0) and _for_a_family(
+        together, RATES[levy_year(fy)].levy, children, senior) > 0
+
+
 def _own_levy(taxable: Decimal, limits: LevyThresholds, senior: bool) -> Decimal:
     """Section 7: nothing to the threshold, then no more than 10% of the excess."""
     over = taxable - (limits.senior_single if senior else limits.single)
     return min(taxable * LEVY_RATE, max(over, Decimal(0)) * _PHASE_IN)
 
 
+def _for_a_family(together: Decimal, limits: LevyThresholds, children: int,
+                  senior: bool) -> Decimal:
+    """Section 8(2): 2% of the family threshold, less 8% of what the family has
+    over it."""
+    limit = (limits.senior_family if senior else limits.family) + children * limits.each_child
+    over = max(together - limit, Decimal(0))
+    return max(limit * LEVY_RATE - over * (_PHASE_IN - LEVY_RATE), Decimal(0))
+
+
 def _family_reduction(taxable: Decimal, spouse: Decimal, limits: LevyThresholds,
                       children: int, senior: bool) -> Decimal:
-    """Section 8(2): 2% of the family threshold, less 8% of what the family has
-    over it. Two who both pay the levy share it by income (3), and what one of
-    them cannot use goes to the other (4)."""
-    limit = (limits.senior_family if senior else limits.family) + children * limits.each_child
+    """Two who both pay the levy share it by income (3), and what one of them cannot
+    use goes to the other (4)."""
     together = taxable + spouse
-    reduction = limit * LEVY_RATE - max(together - limit, Decimal(0)) * (_PHASE_IN - LEVY_RATE)
-    theirs = min(reduction * spouse / together, _own_levy(spouse, limits, senior))
-    return max(reduction, Decimal(0)) - max(theirs, Decimal(0))
+    reduction = _for_a_family(together, limits, children, senior)
+    return reduction - min(reduction * spouse / together, _own_levy(spouse, limits, senior))

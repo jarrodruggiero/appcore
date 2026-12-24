@@ -115,6 +115,21 @@ def test_a_familys_reduction_runs_out_at_the_published_limit():
     assert au.medicare_levy(D(59_048), 2026, spouse=D(0)) == D(59_048) * au.LEVY_RATE
 
 
+def test_a_family_with_too_little_between_them_is_told_from_one_with_enough():
+    """Three children make it 60,252, and a quarter more is where it runs out."""
+    def low(income, **family):
+        return au.low_family_income(D(income), 2026, **family)
+
+    assert low(75_314, spouse=D(0), children=3) and low(45_314, spouse=D(30_000), children=3)
+    assert not low(75_315, spouse=D(0), children=3)
+    assert not low(45_315, spouse=D(30_000), children=3)
+    # A sole parent is a family, and somebody alone is not, however little they have.
+    assert low(75_314, children=3) and low(20_000, spouse=D(0)) and not low(20_000)
+    assert low(77_028, spouse=D(0), senior=True) and not low(77_029, spouse=D(0), senior=True)
+    # A loss takes an income to nothing, and nothing off the other one's.
+    assert not low(-9_000, spouse=D(60_000)) and not low(60_000, spouse=D(-9_000))
+
+
 def test_two_who_both_pay_share_the_reduction_by_income():
     """With three children the threshold is 60,252, and 40,000 with 35,000 is
     14,748 over it: 1,205.04 less 1,179.84 leaves 25.20 to share."""
