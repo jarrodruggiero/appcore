@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pytest
@@ -243,6 +246,31 @@ def test_one_that_fails_does_not_stop_the_rest(nursery, signed_in, sign_in, peop
         (401, b"") if request.get_header("Authorization") == "Bearer nur_key"
         else nursery(request)))
     assert links.sync_all(shell) == {"worked": 1, "failed": 1}
+
+
+def test_two_answers_at_once_are_kept_one_after_the_other(nursery, signed_in, shell, monkeypatch):
+    """A double press, or a press while the hourly fetch runs. Both would add what is
+    new, and an app that replaces what it holds would end up with it twice."""
+    connect(signed_in)
+    arrived, inside, most = threading.Barrier(2, timeout=10), [], []
+
+    def fetch(client):
+        arrived.wait()                      # both have their answer now
+        return []
+
+    def store(db, link, sent):
+        inside.append(link.id)
+        most.append(len(inside))
+        time.sleep(0.05)
+        inside.pop()
+
+    monkeypatch.setitem(shell.siblings, "nursery",
+                        replace(shell.siblings["nursery"], fetch=fetch, store=store))
+    with ThreadPoolExecutor(2) as pool:
+        both = [pool.submit(links.sync, shell, 1, "nursery") for _ in range(2)]
+
+    assert [one.result() for one in both] == [None, None]
+    assert most == [1, 1]
 
 
 def test_disconnecting_keeps_what_was_sent(nursery, signed_in, session_factory):

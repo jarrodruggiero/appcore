@@ -134,8 +134,9 @@ A `Sibling` says what to ask another application for, and how to save it. Whoeve
 runs the install sets the address, because this server makes a request to it; the
 owner of a tenant pastes a read key, because the figures are theirs. Answers are
 saved with their date, so a page never waits on another application and never goes
-blank because one is down. `keys` is where a key is made in that application, when
-it isn't under Settings: the linking page and the guide both send people there.
+blank because one is down. They are saved one at a time, so `store` can replace the
+rows it holds. `keys` is where a key is made in that application, when it isn't under
+Settings: the linking page and the guide both send people there.
 `connect_offer(auth)` is what a button on an empty page says, naming whichever
 aren't connected yet, and nothing when there is none or for somebody who can't.
 

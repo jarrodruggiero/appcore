@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -36,6 +37,11 @@ from .tables import t
 
 log = logging.getLogger(__name__)
 
+# One answer is kept at a time. Two at once, from a double press or a press while the
+# hourly fetch runs, each add what they were sent: an app that replaces its rows would
+# hold them twice. A lock here is enough, because an application is one process.
+_keeping = threading.Lock()
+
 
 @dataclass(frozen=True, kw_only=True)
 class Sibling(App):
@@ -49,7 +55,8 @@ class Sibling(App):
     # Ask for everything wanted, and return it. No database: a slow answer would
     # otherwise hold a transaction open, and on SQLite that stops every write.
     fetch: Callable[[Client], Any]
-    # Save it. The session is bound to the link's tenant.
+    # Save it. The session is bound to the link's tenant, and no other answer is
+    # being saved meanwhile.
     store: Callable[[Any, Any, Any], None]        # (db, link, what fetch returned)
 
 
@@ -123,7 +130,7 @@ def sync(shell, tenant_id: int, key: str) -> str | None:
     if problem is None:
         try:
             answer = sibling.fetch(asking)
-            with _bound(shell, tenant_id) as db:
+            with _keeping, _bound(shell, tenant_id) as db:
                 link = find(db, key)
                 if not _still(link, asked):
                     return f"{sibling.name} isn't connected."
