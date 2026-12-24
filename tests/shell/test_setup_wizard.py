@@ -728,10 +728,12 @@ def test_a_new_config_is_created_from_the_annotated_default(tmp_path, monkeypatc
 
     demo.config.write_tree({"timezone": "Europe/Dublin"})
 
-    written = target.read_text(encoding="utf-8")
-    assert "timezone: Europe/Dublin" in written
-    # the shipped commentary came with it, all of it
-    assert written.count("#") == demo.config.template().read_text(encoding="utf-8").count("#") > 5
+    shipped = demo.config.template().read_text(encoding="utf-8").splitlines()
+    written = target.read_text(encoding="utf-8").splitlines()
+    # the shipped commentary came with it, all of it, and the zone is in its place
+    assert len(shipped) > 10
+    assert [(was, now) for was, now in zip(shipped, written, strict=True) if was != now] == [
+        ("# timezone: Australia/Melbourne", "timezone: Europe/Dublin")]
 
 
 def test_writing_creates_a_missing_directory(tmp_path, monkeypatch):

@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import stat
+from pathlib import Path
 
 import pytest
 from demo.main import shell as demo
@@ -705,6 +706,49 @@ def test_a_save_changes_its_own_line_and_no_other(config_file):
                                                      "session_ttl_days: 14")
 
 
+def test_a_setting_the_file_has_never_heard_of_goes_under_its_heading(config_file):
+    """A file from before the setting existed. At the end of its section it would be
+    under the next one's heading."""
+    config_file.write_text("auth:\n"
+                           "  # How long a session lasts.\n"
+                           "  session_ttl_days: 30\n"
+                           "\n"
+                           "# -- Watering --\n"
+                           "watering:\n"
+                           "  hour: 18\n", encoding="utf-8")
+
+    demo.config.save({"auth.rate_limit.max_attempts": 3, "metrics.enabled": True})
+
+    assert config_file.read_text(encoding="utf-8") == ("auth:\n"
+                                                       "  rate_limit:\n"
+                                                       "    max_attempts: 3\n"
+                                                       "  # How long a session lasts.\n"
+                                                       "  session_ttl_days: 30\n"
+                                                       "\n"
+                                                       "# -- Watering --\n"
+                                                       "watering:\n"
+                                                       "  hour: 18\n"
+                                                       "\n"
+                                                       "metrics:\n"
+                                                       "  enabled: true\n")
+
+
+@pytest.mark.parametrize("before", [
+    "auth: {cookie_secure: true}\n",
+    "auth:\n  cookie_secure: true\n# auth:\n#   session_ttl_days: 30\n",
+    "auth:\n  cookie_secure: true\nnotice: |\n  # log_level: INFO\n",
+], ids=["on-one-line", "explained-twice", "a-setting-in-a-sentence"])
+def test_a_file_with_no_place_for_a_setting_still_takes_it(config_file, before):
+    """Finding the place works on the text. What is written is what counts."""
+    config_file.write_text(before, encoding="utf-8")
+    already = configfile.load()
+
+    demo.config.save({"auth.session_ttl_days": 14, "log_level": "DEBUG"})
+
+    assert configfile.load() == {**already, "log_level": "DEBUG", "auth": {
+        "cookie_secure": True, "session_ttl_days": 14}}
+
+
 def test_no_file_at_all_reads_as_nothing_written(tmp_path, monkeypatch):
     monkeypatch.setattr(configfile, "CONFIG_FILE", str(tmp_path / "absent.yaml"))
 
@@ -769,16 +813,21 @@ def test_the_wizards_reason_carries_the_systems_own_words_when_it_has_some(
     assert f"in {folder}{detail}. That is normal" in configfile.creatable().reason
 
 
+@pytest.mark.parametrize("failing", ["the-write", "the-swap"])
 @pytest.mark.parametrize("write", ["save", "write_tree"])
-def test_a_write_that_fails_leaves_no_half_written_file(config_file, monkeypatch, write):
+def test_a_write_that_fails_leaves_no_half_written_file(config_file, monkeypatch, write, failing):
     """The new file is written beside the old and swapped in. A failure part
     way must not leave the half-written one, which holds the configuration."""
-    from ruamel.yaml import YAML
+    whole = Path.write_text
 
-    def full_disk(self, data, stream):
-        stream.write("half")
+    def full_disk(path, *text, **how):
+        if failing == "the-write":
+            whole(path, "half", encoding="utf-8")
         raise OSError(28, "No space left on device")
-    monkeypatch.setattr(YAML, "dump", full_disk)
+    if failing == "the-write":
+        monkeypatch.setattr(Path, "write_text", full_disk)
+    else:
+        monkeypatch.setattr(configfile.os, "replace", full_disk)
 
     with pytest.raises(OSError):
         if write == "save":

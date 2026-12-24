@@ -221,9 +221,6 @@ def test_nothing_in_the_repository_identifies_anybody(guarded):
 # Settings: in the file, on the page, or a reason why not
 # --------------------------------------------------------------------------- #
 
-KEY_LINE = re.compile(r"^(\s*)(#\s)?(\s*)([a-z_][a-z0-9_]*):(?:\s+(.*?))?(?:\s+#.*)?$")
-
-
 def leaf_settings(model: type[BaseModel], prefix: str = "") -> list[str]:
     """Every setting, dotted: `database.type` rather than `database`."""
     out: list[str] = []
@@ -249,25 +246,15 @@ def fragile_blocks(model: type[BaseModel], prefix: str = "") -> list[str]:
 
 
 def written_settings(config: str) -> dict[str, tuple[bool, object]]:
-    """Every `key: value` line in config.yaml, commented out or not, by its full
-    path: (commented, value). A commented line's depth is where its key starts
-    once the `# ` is taken off."""
-    stack: list[tuple[int, str]] = []
+    """Every setting config.yaml has a line for, by its full path: (commented out,
+    value)."""
     out: dict[str, tuple[bool, object]] = {}
-    for raw in config.splitlines():
-        found = KEY_LINE.match(raw)
-        if not found:
-            continue
-        lead, hashed, extra, key, value = found.groups()
-        depth = len(lead) + (len(extra) if hashed else 0)
-        while stack and stack[-1][0] >= depth:
-            stack.pop()
-        path = ".".join([one for _, one in stack] + [key])
-        if value:
-            out[path] = (bool(hashed), yaml.safe_load(value))
+    for line in configfile.lines(config):
+        path = ".".join(line.path)
+        if line.value:
+            out[path] = (line.commented, yaml.safe_load(line.value))
         else:
-            stack.append((depth, key))
-            out.setdefault(path, (bool(hashed), None))
+            out.setdefault(path, (line.commented, None))
     return out
 
 
