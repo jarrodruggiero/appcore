@@ -268,6 +268,34 @@ def test_a_link_cut_while_waiting_stores_nothing(nursery, signed_in, session_fac
     assert grown(session_factory) == ["tomato"]
 
 
+@pytest.mark.parametrize("answers", [[{"name": "of the other shop"}], links.LinkError("down")],
+                         ids=["an answer", "a problem"])
+@pytest.mark.parametrize("change", [{"remote_id": 9, "remote_name": "Market stall"},
+                                    {"key": "nur_newer"}], ids=["another choice", "another key"])
+def test_an_answer_about_what_it_used_to_read_is_not_kept(
+        nursery, signed_in, session_factory, shell, people, monkeypatch, change, answers):
+    """Kept as the new one's, what the last one was worth would stay in its history."""
+    connect(signed_in)
+
+    def changed(client):
+        with reading(session_factory) as db:
+            for column, value in change.items():
+                setattr(links.find(db, "nursery"), column, value)
+            links.find(db, "nursery").synced_at = None
+            db.commit()
+        if isinstance(answers, Exception):
+            raise answers
+        return answers
+
+    monkeypatch.setitem(shell.siblings, "nursery",
+                        replace(shell.siblings["nursery"], fetch=changed))
+    links.sync(shell, people.tenant, "nursery")
+
+    link = the_link(session_factory)
+    assert (link.synced_at, link.problem) == (None, None)
+    assert grown(session_factory) == ["tomato"]
+
+
 @pytest.fixture
 def visitor(nursery, signed_in, sign_in, people, session_factory):
     """The owner of one garden, who may only look at the other. Both are connected."""

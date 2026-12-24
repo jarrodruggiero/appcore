@@ -111,7 +111,7 @@ def sync(shell, tenant_id: int, key: str) -> str | None:
         if link is None or link.remote_id is None:
             return f"{sibling.name} isn't connected."
         link.tried_at = dt.datetime.now(dt.timezone.utc)
-        made = link.id
+        asked = link.key, link.remote_id
         try:
             asking = client(shell, sibling, link.key, link.remote_id,
                             ensure_utc(link.synced_at) if link.synced_at else None)
@@ -125,8 +125,7 @@ def sync(shell, tenant_id: int, key: str) -> str | None:
             answer = sibling.fetch(asking)
             with _bound(shell, tenant_id) as db:
                 link = find(db, key)
-                # Disconnected, or connected to something else, while we waited.
-                if link is None or link.id != made:
+                if not _still(link, asked):
                     return f"{sibling.name} isn't connected."
                 sibling.store(db, link, answer)
                 link.synced_at = dt.datetime.now(dt.timezone.utc)
@@ -139,11 +138,17 @@ def sync(shell, tenant_id: int, key: str) -> str | None:
         log.warning("fetching from %s failed: %s", sibling.name, problem)
         with _bound(shell, tenant_id) as db:
             link = find(db, key)
-            if link is not None and link.id == made:
+            if _still(link, asked):
                 link.problem = problem[:t.Link.problem.type.length]
                 db.commit()
     shell.link_runs.record(ok=problem is None)
     return problem
+
+
+def _still(link, asked: tuple) -> bool:
+    """Whether what was asked is what this link reads now. It can have been cut, or
+    pointed at something else, while the other app was answering."""
+    return link is not None and (link.key, link.remote_id) == asked
 
 
 def sync_all(shell) -> dict[str, int]:
