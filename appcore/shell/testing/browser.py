@@ -136,7 +136,9 @@ def faults(report: dict) -> list[str]:
         found.append(f"the document scrolls sideways by {report['overflow']}px")
     for key, what in (("wide", "past the edge"), ("spill", "text outside its box"),
                       ("panels", "popups off screen"),
-                      ("ragged", "a cell that does not fill its row")):
+                      ("ragged", "a cell that does not fill its row"),
+                      ("against", "a button against a card"),
+                      ("broken", "a word broken in two")):
         if report[key]:
             found.append(f"{what}: {', '.join(report[key][:4])}")
     return found

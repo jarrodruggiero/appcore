@@ -13,19 +13,11 @@
   Paste it here once. It is kept to fetch with, and never shown again.</p>
 {% endset -%}
 <section class="narrow">
-  <div class="pagehead">
-    <h2>{{ row.app.name }}
-      {% if not row.link %}<span class="badge badge-off">Not connected</span>
-      {% elif row.link.problem %}<span class="badge">Can't fetch</span>
-      {% elif row.link.remote_id %}<span class="badge badge-on">Connected</span>
-      {% else %}<span class="badge">Choose one</span>{% endif %}</h2>
-    {% if row.link and row.link.remote_id and auth.can_write %}
-    <form method="post" action="/admin/apps/{{ row.app.key }}/sync" class="headactions">
-      <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
-      <button type="submit" class="secondary">Fetch now</button>
-    </form>
-    {% endif %}
-  </div>
+  <h2>{{ row.app.name }}
+    {% if not row.link %}<span class="badge badge-off">Not connected</span>
+    {% elif row.link.problem %}<span class="badge">Can't fetch</span>
+    {% elif row.link.remote_id %}<span class="badge badge-on">Connected</span>
+    {% else %}<span class="badge">Choose one</span>{% endif %}</h2>
 
   {% if saved == row.app.key %}<p class="panel ok">Fetched from {{ row.app.name }}.</p>{% endif %}
 
@@ -51,8 +43,16 @@
       <time class="localtime" datetime="{{ row.synced.isoformat() }}">{{ row.synced.strftime('%d %b %Y %H:%M') }} UTC</time>
       {%- if refresh_hours %}, and every {{ refresh_hours | plural('hour') }}{% endif %}.
       {%- elif row.link.remote_id %} Nothing fetched yet.{% endif %}</p>
-    {% if auth.is_owner %}
+    {% set fetches = row.link.remote_id and auth.can_write %}
+    {% if fetches or auth.is_owner %}
     <div class="commitbar">
+      {% if fetches %}
+      <form method="post" action="/admin/apps/{{ row.app.key }}/sync">
+        <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+        <button type="submit" class="secondary">Fetch now</button>
+      </form>
+      {% endif %}
+      {% if auth.is_owner %}
       <form method="post" action="/admin/apps/{{ row.app.key }}/choose">
         <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
         <button type="submit" class="secondary">Choose {{ row.app.noun }}</button>
@@ -62,6 +62,7 @@
         <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
         <button type="submit" class="danger">Disconnect</button>
       </form>
+      {% endif %}
     </div>
     {% endif %}
   </div>

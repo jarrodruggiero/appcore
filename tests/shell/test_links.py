@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from appcore.shell import links, tenancy
 from appcore.shell.tables import t
-from appcore.shell.testing import said
+from appcore.shell.testing import browser, said
 
 ADDRESS = "http://nursery.example.test:8000"
 APPS = "/admin/apps"
@@ -294,6 +294,24 @@ def test_a_member_may_fetch_and_only_an_owner_connects(nursery, signed_in, sign_
     assert connect(member).status_code == 403
     assert viewer.submit(f"{APPS}/nursery/sync").status_code == 403
     assert "Fetch now" in member.get(APPS).text and "Fetch now" not in viewer.get(APPS).text
+
+
+@pytest.mark.visual
+@pytest.mark.parametrize("answers", [{}, {"seedlings": (500, b"")}], ids=["fetched", "failing"])
+def test_two_connected_apps_sit_one_under_the_other(answers, nursery, signed_in, shell, monkeypatch):
+    """The page walk measures this page with nothing connected, and one app to connect."""
+    monkeypatch.setitem(shell.siblings, "orchard",
+                        replace(shell.siblings["nursery"], key="orchard", name="Orchard"))
+    monkeypatch.setattr(type(shell.settings.links), "orchard", ADDRESS, raising=False)
+    for key in ("nursery", "orchard"):
+        signed_in.submit(f"{APPS}/{key}/connect", api_key="nur_key")
+    nursery.answers = answers
+    for key in ("nursery", "orchard"):
+        signed_in.submit(f"{APPS}/{key}/sync")
+
+    page = signed_in.get(APPS).text
+    assert page.count("Fetch now") == 2 and page.count("Can't fetch") == 2 * len(answers)
+    assert [browser.faults(one) for one in browser.measured(page).values()] == [[], []]
 
 
 # --------------------------------------------------------------------------- #
