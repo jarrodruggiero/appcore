@@ -19,7 +19,7 @@ from demo.main import shell as demo
 from demo.settings import DemoSettings
 
 from appcore.shell import configfile, lifecycle
-from appcore.shell.testing import as_sent
+from appcore.shell.testing import as_sent, said
 
 HTML = {"accept": "text/html"}
 
@@ -539,12 +539,43 @@ def test_saving_one_setting_leaves_the_others_as_they_were(client, session_facto
     assert after == {**before, "auth.session_ttl_days": 14}
 
 
+def test_only_what_was_changed_is_written_down(client, session_factory, live_settings):
+    """In the file a default is a comment and a line is a decision. A save that wrote
+    the whole page pinned every default of the day, and kept what the environment says
+    after the environment stopped saying it."""
+    from factories import make_login
+
+    live, path = live_settings
+    path.write_text(DOCUMENTED, encoding="utf-8")
+    make_login(client, session_factory, admin=True)
+    live.auth.session_idle_minutes = 5          # as an environment variable would
+
+    page = _save_as_drawn(client, {"auth.session_ttl_days": "14"})
+
+    assert path.read_text(encoding="utf-8") == DOCUMENTED.replace(
+        "session_ttl_days: 30", "session_ttl_days: 14")
+    assert "Settings saved. Applied immediately." in said(page)
+
+
+def test_a_save_says_what_still_waits_for_a_restart(client, session_factory, live_settings):
+    from factories import make_login
+
+    live, path = live_settings
+    path.write_text(DOCUMENTED, encoding="utf-8")
+    make_login(client, session_factory, admin=True)
+
+    page = _save_as_drawn(client, {"log_level": "ERROR", "auth.session_ttl_days": "14"})
+
+    assert "Settings saved. Log level takes effect when the application is next" in said(page)
+
+
 def _save_as_drawn(client, change: dict):
     form = _as_sent(client.get("/admin/settings", headers={"accept": "text/html"}).text)
     assert "timezone" in form and "watering.since" in form, "the form was not read"
     form.update(change)
     resp = client.post("/admin/settings", data=form, headers={"accept": "text/html"})
     assert resp.status_code == 200 and "Settings saved" in resp.text
+    return resp
 
 
 # --------------------------------------------------------------------------- #
@@ -898,8 +929,9 @@ def test_a_blank_optional_setting_goes_back_to_its_default(client, session_facto
 
     live, path = live_settings
     path.write_text(DOCUMENTED, encoding="utf-8")
-    demo.config.save({"auth.oidc.button_label": "Sign in with Home",
-                      "watering.since": dt.date(2015, 6, 1)})
+    was = {"auth.oidc.button_label": "Sign in with Home", "watering.since": dt.date(2015, 6, 1)}
+    demo.config.save(was)
+    demo.config.apply_live(live, was)
     make_login(client, session_factory, admin=True)
 
     _save_as_drawn(client, {name: "  "})
