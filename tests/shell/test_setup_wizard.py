@@ -243,6 +243,15 @@ def test_a_sqlite_path_in_a_read_only_directory_is_refused(tmp_path):
     assert "not writable" in result.detail
 
 
+@pytest.mark.parametrize("path", ["x" * 5000, "x" * 5000 + "/garden.db"], ids=["file", "folder"])
+def test_a_path_longer_than_a_disk_allows_is_refused(tmp_path, path):
+    """Asked before there is an account, and it was an error page."""
+    result = database.probe(DatabaseSettings(type="sqlite", path=str(tmp_path / path)))
+
+    assert result.ok is False
+    assert result.detail
+
+
 def test_a_directory_given_as_the_database_file_is_refused(tmp_path):
     result = database.probe(DatabaseSettings(type="sqlite", path=str(tmp_path)))
 
