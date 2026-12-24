@@ -1,0 +1,297 @@
+"""Reading from another app in the suite: connecting, choosing, fetching, and what
+the page says when it goes wrong."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+
+import pytest
+from demo.models import Seedling
+from factories import reading
+from sqlalchemy import select
+
+from appcore.shell import links, tenancy
+from appcore.shell.tables import t
+
+ADDRESS = "http://nursery.example.test:8000"
+APPS = "/admin/apps"
+
+
+class Nursery:
+    """The other app, as far as this one can tell: what it answers, and what it
+    was asked."""
+
+    def __init__(self):
+        self.shops = [{"id": 7, "name": "Greenhouse", "access": "read"}]
+        self.seedlings = [{"name": "tomato"}]
+        self.asked: list[tuple[str, str]] = []
+        self.answers: dict[str, tuple[int, bytes] | Exception] = {}
+
+    def __call__(self, request):
+        self.asked.append((request.full_url, request.get_header("Authorization")))
+        for path, answer in self.answers.items():
+            if path in request.full_url:
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+        what = "shops" if "/shops" in request.full_url else "seedlings"
+        return 200, json.dumps({what: getattr(self, what)}).encode()
+
+
+@pytest.fixture
+def nursery(monkeypatch, shell):
+    monkeypatch.setattr(shell.settings.links, "nursery", ADDRESS)
+    other = Nursery()
+    monkeypatch.setattr(links, "_send", other)
+    return other
+
+
+def connect(browser, key="nur_key"):
+    return browser.submit(f"{APPS}/nursery/connect", api_key=key)
+
+
+def the_link(session_factory):
+    with reading(session_factory) as db:
+        return links.find(db, "nursery")
+
+
+def grown(session_factory, tenant_id=None):
+    with reading(session_factory, tenant_id) as db:
+        return sorted(one.name for one in db.scalars(select(Seedling)))
+
+
+# --------------------------------------------------------------------------- #
+# Connecting
+# --------------------------------------------------------------------------- #
+
+def test_a_key_to_one_thing_connects_and_fetches_in_one_go(nursery, signed_in, session_factory):
+    answer = connect(signed_in)
+
+    assert answer.headers["location"] == f"{APPS}?saved=nursery"
+    assert nursery.asked == [(f"{ADDRESS}/api/v1/shops", "Bearer nur_key"),
+                             (f"{ADDRESS}/api/v1/seedlings?shop=7", "Bearer nur_key")]
+    link = the_link(session_factory)
+    assert (link.remote_id, link.remote_name, link.problem) == (7, "Greenhouse", None)
+    assert link.synced_at is not None
+    assert grown(session_factory) == ["tomato"]
+
+
+def test_the_key_is_never_shown_again(nursery, signed_in):
+    connect(signed_in, "nur_a-secret")
+    page = signed_in.get(APPS).text
+    assert "Greenhouse" in page and "Connected" in page
+    assert "nur_a-secret" not in page
+
+
+def test_a_key_to_two_things_asks_which(nursery, signed_in, session_factory):
+    nursery.shops.append({"id": 9, "name": "Market stall", "access": "read"})
+    page = connect(signed_in)
+    assert page.status_code == 200
+    assert "Market stall" in page.text and "nur_key" not in page.text
+    assert grown(session_factory) == [], "nothing is fetched before somebody chooses"
+    assert links.sync(signed_in.app.state.shell, 1, "nursery") == "Nursery isn't connected."
+
+    signed_in.submit(f"{APPS}/nursery/choose", remote_id="9")
+    assert the_link(session_factory).remote_name == "Market stall"
+    assert nursery.asked[-1][0] == f"{ADDRESS}/api/v1/seedlings?shop=9"
+
+
+def test_something_the_key_does_not_reach_cannot_be_chosen(nursery, signed_in, session_factory):
+    connect(signed_in)
+    page = signed_in.submit(f"{APPS}/nursery/choose", remote_id="8")
+    assert page.status_code == 200, "asked again, rather than taken at its word"
+    assert the_link(session_factory).remote_id == 7
+
+
+def test_connecting_again_replaces_the_key(nursery, signed_in, session_factory):
+    connect(signed_in)
+    connect(signed_in, "nur_newer")
+    assert the_link(session_factory).key == "nur_newer"
+
+
+@pytest.mark.parametrize("key", [" ", "x" * 5000])
+def test_what_cannot_be_a_key_is_refused_before_anything_is_asked(nursery, signed_in, key):
+    answer = connect(signed_in, key)
+    assert answer.status_code == 400
+    assert "look like an API key" in answer.text
+    assert nursery.asked == []
+
+
+def test_a_key_that_reaches_nothing_is_not_kept(nursery, signed_in, session_factory):
+    nursery.shops = []
+    answer = connect(signed_in)
+    assert "reach+any+shop" in answer.headers["location"]
+    assert the_link(session_factory) is None
+
+
+def test_before_there_is_an_address_there_is_nothing_to_paste_a_key_into(
+        people, sign_in, session_factory):
+    page = sign_in(people.owner).get(APPS).text
+    assert "/admin/settings#f-links.nursery" in page
+    assert 'name="api_key"' not in page
+    with session_factory() as db:
+        db.get(t.User, people.owner).is_admin = False
+        db.commit()
+    page = sign_in(people.owner).get(APPS).text
+    assert "An administrator sets its address first" in page
+    assert "/admin/settings" not in page
+
+
+def test_an_app_nobody_declared_is_a_404(nursery, signed_in):
+    assert signed_in.submit(f"{APPS}/greenhouse/connect", api_key="x").status_code == 404
+
+
+# --------------------------------------------------------------------------- #
+# When the other app does not answer as it should
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("answer, says", [
+    (OSError("no route to host"), f"Could not reach Nursery at {ADDRESS}."),
+    ((401, b'{"detail":"no"}'), "Nursery doesn't accept that key."),
+    ((302, b""), f"{ADDRESS} answered with a redirect. Is it the right address for Nursery?"),
+    ((200, b"x" * (links.LIMIT_BYTES + 1)), "Nursery sent more than this app will read."),
+    ((200, b"<html>a page"), f"{ADDRESS} answered, but not the way Nursery does."),
+    ((200, b"[1, 2]"), f"{ADDRESS} answered, but not the way Nursery does."),
+    ((404, b'{"detail":"Not Found"}'), "Nursery doesn't offer /seedlings. It may need updating."),
+    ((404, b'{"detail":"this key does not reach that shop"}'),
+     "Nursery refused: this key does not reach that shop."),
+    ((500, b"oops"), "Nursery refused: error 500."),
+    ((200, b'{"plants": []}'), "Nursery sent something this app couldn't read."),
+])
+def test_what_went_wrong_is_said_and_the_last_figures_stay(
+        nursery, signed_in, session_factory, shell, people, answer, says):
+    connect(signed_in)
+    fetched = the_link(session_factory).synced_at
+    nursery.answers["/seedlings"] = answer
+
+    assert links.sync(shell, people.tenant, "nursery") == says
+
+    link = the_link(session_factory)
+    assert (link.problem, link.synced_at) == (says, fetched)
+    assert link.tried_at > fetched
+    assert grown(session_factory) == ["tomato"]
+    page = signed_in.get(APPS).text
+    assert "Can&#39;t fetch" in page or "Can't fetch" in page
+
+    nursery.answers.clear()
+    assert links.sync(shell, people.tenant, "nursery") is None
+    assert the_link(session_factory).problem is None
+
+
+def test_a_list_of_the_wrong_shape_is_not_a_crash(nursery, signed_in):
+    nursery.shops = [{"id": "seven"}]
+    assert "not+the+way+Nursery+does" in connect(signed_in).headers["location"]
+
+
+def test_figures_arrive_as_decimals(nursery):
+    nursery.answers["/till"] = (200, b'{"takings": 0.1, "count": 3}')
+    one = links.Client(_sibling(), ADDRESS + "/", "k", 7)
+    assert one.get("till") == {"takings": Decimal("0.1"), "count": 3}
+    assert nursery.asked[0][0] == f"{ADDRESS}/api/v1/till?shop=7"
+
+
+def test_no_address_is_said_before_anything_is_sent():
+    with pytest.raises(links.LinkError, match="has no address yet"):
+        links.Client(_sibling(), None, "k")
+
+
+def _sibling():
+    return links.Sibling(key="nursery", name="Nursery", noun="shop", blurb="",
+                         fetch=lambda client: None, store=lambda *_: None)
+
+
+def test_a_redirect_is_never_followed():
+    """It would carry the key to an address nobody configured."""
+    assert links._NoRedirects().redirect_request(None, None, 302, "", {}, "http://x.test") is None
+
+
+# --------------------------------------------------------------------------- #
+# Fetching, for everybody
+# --------------------------------------------------------------------------- #
+
+def test_each_garden_gets_its_own(nursery, signed_in, sign_in, people, shell, session_factory):
+    connect(signed_in)
+    nursery.seedlings = [{"name": "basil"}]
+    connect(sign_in(people.stranger))
+    assert grown(session_factory, people.tenant) == ["tomato"]
+    assert grown(session_factory, people.elsewhere) == ["basil"]
+
+    nursery.seedlings = [{"name": "leek"}]
+    assert links.sync_all(shell) == {"worked": 2, "failed": 0}
+    assert grown(session_factory, people.tenant) == grown(session_factory, people.elsewhere) \
+        == ["leek"]
+
+
+def test_one_that_fails_does_not_stop_the_rest(nursery, signed_in, sign_in, people, shell,
+                                               monkeypatch):
+    connect(signed_in)
+    connect(sign_in(people.stranger), "nur_other")
+    monkeypatch.setattr(links, "_send", lambda request: (
+        (401, b"") if request.get_header("Authorization") == "Bearer nur_key"
+        else nursery(request)))
+    assert links.sync_all(shell) == {"worked": 1, "failed": 1}
+
+
+def test_disconnecting_keeps_what_was_sent(nursery, signed_in, session_factory):
+    connect(signed_in)
+    signed_in.submit(f"{APPS}/nursery/disconnect")
+    assert the_link(session_factory) is None
+    assert grown(session_factory) == ["tomato"]
+
+
+def test_a_link_cut_while_waiting_stores_nothing(nursery, signed_in, session_factory, shell,
+                                                 people, monkeypatch):
+    connect(signed_in)
+
+    def cut(client):
+        with reading(session_factory) as db:
+            db.delete(links.find(db, "nursery"))
+            db.commit()
+        return [{"name": "too late"}]
+
+    sibling = shell.siblings["nursery"]
+    monkeypatch.setitem(shell.siblings, "nursery", links.Sibling(
+        key=sibling.key, name=sibling.name, noun=sibling.noun, blurb="", fetch=cut,
+        store=sibling.store))
+    assert links.sync(shell, people.tenant, "nursery") == "Nursery isn't connected."
+    assert grown(session_factory) == ["tomato"]
+
+
+def test_a_member_may_fetch_and_only_an_owner_connects(nursery, signed_in, sign_in, people):
+    connect(signed_in)
+    member, viewer = sign_in(people.member), sign_in(people.viewer)
+    assert member.submit(f"{APPS}/nursery/sync").status_code == 303
+    assert connect(member).status_code == 403
+    assert viewer.submit(f"{APPS}/nursery/sync").status_code == 403
+    assert "Fetch now" in member.get(APPS).text and "Fetch now" not in viewer.get(APPS).text
+
+
+# --------------------------------------------------------------------------- #
+# Somebody in no garden at all
+# --------------------------------------------------------------------------- #
+
+def test_somebody_in_no_garden_can_start_one(sign_in, people, session_factory):
+    with session_factory() as db:
+        db.delete(db.scalar(select(t.Member).where(t.Member.user_id == people.stranger)))
+        db.commit()
+    browser = sign_in(people.stranger, tenant=people.elsewhere)
+    page = browser.get("/")
+    assert page.status_code == 403
+    assert "Start a garden" in page.text
+
+    browser.submit("/admin/new", name="A new one")
+    assert browser.get("/").status_code == 200
+    with session_factory() as db:
+        made = db.scalar(select(t.Tenant).where(t.Tenant.name == "A new one"))
+        assert tenancy.tenants_for(db, people.stranger) == [made.id]
+
+
+def test_a_program_in_no_garden_is_told_so_in_json(sign_in, people, session_factory):
+    with session_factory() as db:
+        db.delete(db.scalar(select(t.Member).where(t.Member.user_id == people.stranger)))
+        db.commit()
+    browser = sign_in(people.stranger, tenant=people.elsewhere)
+    answer = browser.get("/", headers={"accept": "application/json"})
+    assert answer.status_code == 403
+    assert "Start a garden" not in answer.text

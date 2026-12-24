@@ -1,0 +1,33 @@
+{# The recovery-code list and the warnings that have to travel with it.
+
+   One partial, used by the wizard step, the account page and anywhere else
+   these get shown — because the codes must never appear without the sentence
+   explaining what somebody holding them can do. #}
+<section class="panel warn">
+  <div class="tipline"><strong>Save these now. They are shown once.</strong>
+  Each one works a single time.
+  {#- What somebody holding this list can do belongs WITH the list, but above
+      it rather than under it: read after the codes, it arrives once they have
+      already been copied somewhere. #}
+  {%- set codes_tip %}
+  {% if not totp_on %}
+  <p><strong>Two-factor authentication is not on for this account</strong>, so
+  this list is the only thing besides your password that can reach it —
+  treat it exactly like a password.</p>
+  {% endif %}
+  <p>Each code works once. Using one does not disable the others.</p>
+  {% if docs_url %}<p><a href="{{ docs_url }}/guides/recovery-codes/">Learn more about recovery codes</a></p>{% endif %}
+  {% endset %}
+  {% with body = codes_tip, label = "What these are for" %}
+    {% include "_tip.html" %}
+  {% endwith %}
+  </div>
+
+  <ul class="codes">
+    {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+  </ul>
+  <div class="commitbar">
+    <button type="button" class="secondary small" data-copy-codes>Copy all</button>
+  </div>
+  <script src="/static/codes.js?v={{ asset_v }}" defer></script>
+</section>

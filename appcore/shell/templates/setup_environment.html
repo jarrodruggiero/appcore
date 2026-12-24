@@ -1,0 +1,56 @@
+{% extends "setup_base.html" %}
+{% set heading = "Environment" %}
+{% set intro = "Optional environment configuration for your " ~ app_name ~ " instance." %}
+{% block wizard %}
+
+<form method="post" action="/setup/environment" class="panel">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+  <label for="proxies">Trusted proxies
+    {% set proxy_tip %}
+    <p>Only needed if a reverse proxy sits in front of the app.</p>
+    <p>These are the addresses whose <code>X-Forwarded-For</code> header will be
+    believed. Anyone can send that header, so an untrusted one is ignored —
+    which is why this has to be set rather than assumed.</p>
+    <p>One address or CIDR range per line, e.g. <code>172.18.0.0/16</code>.</p>
+    {% endset %}
+    {% with body = proxy_tip, label = "About trusted proxies" %}{% include "_tip.html" %}{% endwith %}
+  </label>
+  <textarea id="proxies" name="trusted_proxies" rows="3"
+            spellcheck="false" placeholder="172.18.0.0/16">{{ proxies }}</textarea>
+
+  <label for="exturl">External URL
+    {% set url_tip %}
+    <p>The address you will actually type to reach this, if it is not the one
+    in your address bar now.</p>
+    <p><strong>The app does not handle TLS itself</strong> — your proxy does,
+    and forwards here over plain HTTP. Giving an <code>https://</code> URL marks
+    the session cookie secure, so the browser stops sending it over plain HTTP:
+    after this, reach the app through the proxy rather than directly.</p>
+    <p>Needs a restart.</p>
+    {% endset %}
+    {% with body = url_tip, label = "About the external URL" %}{% include "_tip.html" %}{% endwith %}
+  </label>
+  <input id="exturl" name="external_url" value="{{ external_url }}"
+         placeholder="https://{{ app_key }}.example.com" spellcheck="false"
+         inputmode="url">
+
+  {# Where the other apps are. Asked here because it is the install's to say, and
+     it is one less place to go before the first one can be connected. #}
+  {% for one in siblings %}
+  <label for="link-{{ one.key }}">{{ one.name }} address
+    {% set link_tip %}
+    <p>Where {{ one.name }} is, as this server reaches it. {{ one.blurb }}</p>
+    <p>Leave it empty if you don't run it. It can be set later in Admin → Settings.</p>
+    {% endset %}
+    {% with body = link_tip, label = "About linking " ~ one.name %}{% include "_tip.html" %}{% endwith %}
+  </label>
+  <input id="link-{{ one.key }}" name="link-{{ one.key }}" value="{{ links.get(one.key) or '' }}"
+         placeholder="http://{{ one.key }}:8000" spellcheck="false" inputmode="url">
+  {% endfor %}
+
+  <div class="commitbar">
+    <button type="submit" class="primary">Continue</button>
+  </div>
+</form>
+{% endblock %}

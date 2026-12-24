@@ -1,0 +1,7 @@
+<label>Climate
+  <select name="climate">
+    {% for one in climates %}
+    <option value="{{ one }}"{% if (typed.climate if typed else climate) == one %} selected{% endif %}>{{ one }}</option>
+    {% endfor %}
+  </select>
+</label>

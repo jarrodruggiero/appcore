@@ -1,0 +1,13 @@
+# The demo app's shipped configuration.
+
+app_name: demo
+# timezone: Australia/Melbourne
+
+# Where sessions and sign-in are set.
+auth:
+  # Behind TLS, turn this on.
+  # cookie_secure: false
+
+links:
+  # Where the nursery is.
+  # nursery: http://192.0.2.10:8000

@@ -1,0 +1,38 @@
+{% extends "setup_base.html" %}
+{% set heading = "Your first " ~ words.tenant %}
+{% block wizard %}
+
+<form method="post" action="/setup/first" class="panel">
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+
+  <label>{{ words.Tenant }} name
+  {%- set name_tip %}
+  <p>{{ words.about }} This is just the first.</p>
+  {% endset %}
+  {% with body = name_tip, label = "About " ~ words.tenants %}
+    {% include "_tip.html" %}
+  {% endwith %}
+    <input name="name" value="{{ name }}" required autofocus maxlength="80">
+  </label>
+
+  {# The app's own questions about it, the same ones /admin asks. #}
+  {% include "_tenant_fields.html" ignore missing %}
+
+  <label for="tzinput">Location and timezone</label>
+  <div class="row">
+    <input id="tzinput" name="timezone" list="zones" value="{{ timezone }}"
+           required autocomplete="off" spellcheck="false">
+    <button type="button" id="tzdetect" class="secondary">Use my browser's</button>
+  </div>
+  <datalist id="zones">
+    {% for zone in zones %}<option value="{{ zone }}"></option>{% endfor %}
+  </datalist>
+  <p class="note" id="tzfound" hidden></p>
+
+  <div class="commitbar">
+    <button type="submit">Continue</button>
+  </div>
+</form>
+
+<script src="/static/setup.js?v={{ asset_v }}" defer></script>
+{% endblock %}

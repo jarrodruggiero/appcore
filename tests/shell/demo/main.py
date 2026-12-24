@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import File, Form, HTTPException, Request, UploadFile
+from pydantic import BaseModel
+from sqlalchemy import delete, select
+
+from appcore import load_config
+from appcore.shell import (
+    Brand,
+    Feature,
+    NavItem,
+    Shell,
+    Sibling,
+    Words,
+    auth,
+    require_write,
+    submissions,
+)
+from appcore.shell.configfile import Option
+from appcore.shell.tables import RowId
+
+from .models import Bed, Seedling
+from .settings import DemoSettings
+
+CLIMATES = ("temperate", "tropical", "arid")
+
+
+def ask_nursery(client):
+    return client.get("seedlings")["seedlings"]
+
+
+def save_seedlings(db, link, seedlings) -> None:
+    db.execute(delete(Seedling))
+    db.add_all(Seedling(name=one["name"]) for one in seedlings)
+
+
+def garden_form(db, garden, form) -> str | None:
+    climate = form.get("climate", garden.climate)
+    if climate not in CLIMATES:
+        return "Choose a climate from the list."
+    garden.climate = climate
+    return None
+
+
+shell = Shell(
+    key="demo", name="Demo", app_dir=Path(__file__).parent,
+    settings=load_config(DemoSettings),
+    words=Words("garden", about="One for each patch of ground.", example="Back garden",
+                writing="add beds"),
+    brand=Brand(name="demo", mark='<path class="top" d="M4 20h16"/><path d="M12 20V8"/>',
+                tagline="A garden, kept"),
+    nav=(NavItem("home", "Garden", "/", "M4 20h16M12 20V8"),
+         NavItem("compost", "Compost", "/compost", "M4 6h16M6 6v14h12V6")),
+    docs_url="https://example.com/demo/docs", key_prefix="dmo",
+    options=(Option(("watering", "hour"), "Watering hour", "int", "When the taps open.",
+                    minimum=0, maximum=23),
+             Option(("watering", "minute"), "Watering minute", "int", "Minutes past it.",
+                    minimum=0, maximum=59),
+             Option(("watering", "since"), "Watering since", "date", "The first day it ran.",
+                    optional=True)),
+    features=(Feature(key="compost", name="Compost", blurb="A heap to keep an eye on.",
+                      nav_keys=("compost",), routes=("/compost",)),),
+    siblings=(Sibling(key="nursery", name="Nursery", noun="shop",
+                      blurb="What is ready to plant.",
+                      fetch=ask_nursery, store=save_seedlings),),
+    tenant_form=garden_form,
+    tenant_context=lambda db, garden: {
+        "climates": CLIMATES, "climate": garden.climate if garden else "temperate"},
+)
+app = shell.app
+settings = shell.settings
+
+
+@app.get("/")
+def home(request: Request):
+    with shell.scoped(request) as (ctx, db):
+        return shell.render(request, ctx, "home.html", {
+            "active_nav": "home",
+            "beds": db.scalars(select(Bed).order_by(Bed.name)).all(),
+            "seedlings": db.scalars(select(Seedling).order_by(Seedling.name)).all()})
+
+
+@app.post("/beds")
+async def add_bed(request: Request, name: str = Form(..., max_length=40),
+                  submission: str = Form("")):
+    # One bed per form, however many times the button is pressed.
+    if answered := await submissions.claim(submission):
+        return shell.redirect(answered)
+    try:
+        with shell.scoped(request) as (ctx, db):
+            await auth.verify_csrf(request, db)
+            require_write(ctx)
+            if not name.strip():
+                raise HTTPException(400, "a bed needs a name")
+            db.add(Bed(name=name.strip()))
+    except BaseException:
+        submissions.release(submission)
+        raise
+    submissions.finish(submission, "/")
+    return shell.redirect("/")
+
+
+@app.post("/beds/import")
+async def import_beds(request: Request, file: UploadFile = File(...)):
+    """One name a line."""
+    with shell.scoped(request) as (ctx, db):
+        await auth.verify_csrf(request, db)
+        require_write(ctx)
+        names = (await file.read()).replace(b"\0", b"").decode(errors="replace").splitlines()
+        db.add_all(Bed(name=name.strip()[:40]) for name in names if name.strip())
+    return shell.redirect("/")
+
+
+@app.get("/beds/{bed_id}")
+def one_bed(request: Request, bed_id: RowId):
+    with shell.scoped(request) as (ctx, db):
+        bed = db.get(Bed, bed_id)
+        if bed is None:
+            raise HTTPException(404, "no such bed")
+        return shell.render(request, ctx, "home.html", {"active_nav": "home", "beds": [bed]})
+
+
+@app.get("/compost")
+def compost(request: Request):
+    with shell.scoped(request) as (ctx, _db):
+        return shell.render(request, ctx, "home.html", {"active_nav": "compost"})
+
+
+@app.get("/api/v1/beds")
+def api_beds(request: Request):
+    with auth.api_session(request) as (_access, db):
+        return {"beds": [bed.name for bed in db.scalars(select(Bed).order_by(Bed.id))]}
+
+
+class NewBed(BaseModel):
+    name: str
+    metres: Decimal = Decimal(1)
+
+
+@app.post("/api/v1/beds")
+def api_add_bed(request: Request, body: NewBed):
+    with auth.api_session(request, write=True) as (_access, db):
+        db.add(Bed(name=body.name[:40]))
+        return {"added": 1}

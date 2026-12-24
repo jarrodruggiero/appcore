@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Log in — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="authcard">
+  {# The mark and the wordmark, not the name typed out again. This is the one
+     screen where the brand is the only thing on it, and the drawing already
+     exists — `_brand.html` is generated from app/branding.py and is the single
+     copy of the geometry, so the login page cannot drift from the top bar.
+
+     Still an <h1>: the page needs a heading, and a drawing is not one. The
+     name goes to a screen reader through `.visually-hidden`, which is why the
+     SVGs stay `aria-hidden` rather than growing their own labels. #}
+  <h1 class="authbrand">
+    {% include "_brand.html" %}
+    <span class="visually-hidden">{{ app_name }}</span>
+  </h1>
+  {% if timed_out %}<p class="panel warn">Signed out after inactivity.</p>{% endif %}
+  {% if insecure %}<p role="alert" class="panel error">{{ insecure }}</p>{% endif %}
+  {% if error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
+  <form class="panel" method="post" action="/login" autocomplete="on">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <label>Email
+      <input type="email" name="email" required autofocus autocomplete="username">
+    </label>
+    <label>Password
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit">Log in</button>
+  </form>
+  {% if oidc_usable %}
+  <p class="or">or</p>
+  <p class="passkeyline">
+    <a class="button" href="/login/oidc">{{ oidc_label }}</a>
+  </p>
+  {% endif %}
+  {% if passkeys_usable %}
+  {# An ALTERNATIVE to the form above, not a step after it: the ceremony
+     verifies a biometric or PIN, so it already stands for both a password and
+     a code. Hidden by the script itself on a browser that cannot do it. #}
+  <p class="or">or</p>
+  <p class="passkeyline">
+    <button type="button" id="passkeysignin" data-csrf="{{ csrf }}">
+      Sign in with a passkey</button>
+  </p>
+  <p role="alert" class="panel error" id="passkeyerror" hidden></p>
+  {% endif %}
+  <p class="note"><a href="/login/recover">Recover account</a></p>
+</div>
+{% if passkeys_usable %}<script src="/static/passkeys.js?v={{ asset_v }}" defer></script>{% endif %}
+{% endblock %}

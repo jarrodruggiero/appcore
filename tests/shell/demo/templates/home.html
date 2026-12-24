@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ auth.active.name }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>{{ auth.active.name }}</h1></div>
+<ul class="plainlist">
+  {% for bed in beds or [] %}<li class="bed">{{ bed.name }}</li>{% endfor %}
+</ul>
+<ul class="plainlist">
+  {% for one in seedlings or [] %}<li class="seedling">{{ one.name }}</li>{% endfor %}
+</ul>
+{% if auth.can_write %}
+<form method="post" action="/beds" class="panel narrow">
+  <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+  <input type="hidden" name="submission" value="{{ submission_id() }}">
+  <label>Bed <input name="name" maxlength="40" required></label>
+  <button type="submit">Add bed</button>
+</form>
+{% endif %}
+{% endblock %}

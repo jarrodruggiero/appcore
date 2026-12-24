@@ -1,0 +1,21 @@
+{# Somebody signed in who belongs to nothing: they deleted their only one, or
+   were removed from somebody else's. Without this it is a refusal on every page,
+   with no way out of it but an administrator. #}
+{% extends "base.html" %}
+{% block title %}Start a {{ words.tenant }} — {{ app_name }}{% endblock %}
+{% block content %}
+<div class="authcard">
+  <h1>Start a {{ words.tenant }}</h1>
+  <p class="note">You aren't in one at the moment. Start your own, or ask somebody for an
+  invitation to theirs.</p>
+  <form class="panel" method="post" action="/admin/new">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <label>Name <input name="name" maxlength="80" required autofocus
+                       placeholder="{{ words.example }}"></label>
+    <div class="commitbar">
+      <button type="submit" class="primary">Create {{ words.tenant }}</button>
+      <button type="submit" class="secondary" formaction="/logout" formnovalidate>Log out</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

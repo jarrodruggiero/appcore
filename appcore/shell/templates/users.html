@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Accounts — {{ app_name }}{% endblock %}
+{% block content %}
+
+<h1>Admin <small>accounts</small></h1>
+{% with tab = "accounts" %}{% include "_admintabs.html" %}{% endwith %}
+<p class="note">Accounts for everyone who uses {{ app_name }}. Each starts with a {{ words.tenant }} of
+its own; share yours from <a href="/admin">This {{ words.tenant }}</a>.</p>
+
+{% if created %}
+<p class="panel ok">Account created for <strong>{{ created }}</strong>. Temporary password:
+<code class="reveal">{{ temp_password }}</code> — hand it over directly; they must change it at
+first login. It won't be shown again.</p>
+{% endif %}
+{% if reset == '2fa' %}
+<p class="panel ok">Two-factor cleared, and they've been signed out everywhere.
+They can set it up again from their account page.</p>
+{% elif reset %}
+<p class="panel ok">Password reset for <strong>{{ reset }}</strong>, and they've been signed
+out everywhere. New temporary password: <code class="reveal">{{ temp_password }}</code> —
+they must change it at next login. It won't be shown again.</p>
+{% endif %}
+{% if error %}<p role="alert" class="panel error">{{ error }}</p>{% endif %}
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+  <tbody>
+    {% for u in users %}
+    <tr class="{{ '' if u.is_active else 'muted' }}">
+      <td>{{ u.name }}</td>
+      <td>{{ u.email }}</td>
+      <td>{{ 'Site admin' if u.is_admin else 'Standard' }}</td>
+      <td>
+        {% if not u.is_active %}<span class="badge">disabled</span>
+        {% elif u.must_change_password %}<span class="badge">password not set</span>
+        {% else %}active{% endif %}
+        {% if u.totp_enabled_at %} <span class="badge">2FA</span>{% endif %}
+        {% if u.id in federated %} <span class="badge">SSO</span>{% endif %}
+      </td>
+      <td class="rowactions">
+        {% if u.id != auth.user.id %}
+        {# Said before the click: what only they are in goes out of
+           everyone's view, because membership is the only way in. #}
+        <form method="post" action="/admin/accounts/{{ u.id }}/active"
+          {%- if u.is_active and sole_of.get(u.id) %}
+              data-confirm="Disabling {{ u.name }} takes {{ sole_of[u.id] | join(' and ') }} out of everyone's view — nobody else is in {{ 'them' if sole_of[u.id] | length > 1 else 'it' }}. Continue?"
+          {%- endif %}>
+          <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+          <button class="linkish" type="submit">{{ 'Enable' if not u.is_active else 'Disable' }}</button>
+        </form>
+        <form method="post" action="/admin/accounts/{{ u.id }}/reset" class="inline">
+          <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+          <input type="text" name="password" placeholder="new temp password" minlength="10" maxlength="64" required>
+          <button class="linkish" type="submit">Reset</button>
+        </form>
+        {# Last resort for someone who lost the phone AND the recovery codes. #}
+        {% if u.totp_enabled_at %}
+        <form method="post" action="/admin/accounts/{{ u.id }}/2fa/clear"
+              data-confirm="Clear two-factor for {{ u.email }}? They will be able to sign in with their password alone until they set it up again.">
+          <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+          <button class="linkish" type="submit">Clear 2FA</button>
+        </form>
+        {% endif %}
+        {% else %}<span class="sub">that's you</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<section class="narrow">
+  <h2>Add someone</h2>
+  <form class="panel" method="post" action="/admin/accounts/add">
+    <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
+    <label>Name <input name="name" required></label>
+    <label>Email <input type="email" name="email" required></label>
+    <label>Temporary password <span class="sub">at least 10 characters; they replace it at first login</span>
+      <input type="text" name="password" required minlength="10" maxlength="64">
+    </label>
+    {# A role dropdown rather than a "Can manage users" tickbox: the checkbox
+       named one permission for a role that carries several, and left the
+       ordinary case unnamed. Scoped wording — "Site admin" is app-wide, and is
+       a different thing from an admin of one tenant. #}
+    <label>Account role
+      <select name="is_admin">
+        <option value="">Standard — uses the {{ words.tenants }} they are added to</option>
+        <option value="1">Site admin — also creates accounts and changes settings</option>
+      </select>
+    </label>
+    <button type="submit">Create account</button>
+  </form>
+</section>
+
+{% endblock %}

@@ -1,0 +1,20 @@
+# What the shell's tests run on. `database.path` is overridden per run by
+# APP_DATABASE__PATH.
+app_name: demo
+log_level: WARNING
+
+# A fixed zone, so a test about a date means the same wherever it runs.
+timezone: Australia/Melbourne
+
+maintenance:
+  enabled: false
+
+auth:
+  session_ttl_days: 30
+  rate_limit:
+    max_attempts: 3
+    window_minutes: 15
+    lockout_minutes: 15
+
+links:
+  refresh_hours: 0

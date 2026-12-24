@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="demo">
+  <style>
+    svg { fill: none; stroke: #1a1d29; stroke-width: 2;
+          stroke-linecap: round; stroke-linejoin: round; }
+    .top { stroke: #4338ca; }
+    @media (prefers-color-scheme: dark) {
+      svg { stroke: #e7eaf4; }
+      .top { stroke: #8b83f0; }
+    }
+  </style>
+  <path class="top" d="M4 20h16"/><path d="M12 20V8"/>
+</svg>
