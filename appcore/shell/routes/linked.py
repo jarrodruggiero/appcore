@@ -79,8 +79,7 @@ def add(shell) -> None:
                             status_code=400)
             tenant_id, user_id = ctx.active_tenant_id, ctx.user.id
         try:
-            reaches = await asyncio.to_thread(links.Client(
-                one, getattr(shell.settings.links, one.key), api_key).tenants)
+            reaches = await asyncio.to_thread(links.client(shell, one, api_key).tenants)
             if not reaches:
                 raise links.LinkError(f"That key doesn't reach any {one.noun}.")
         except links.LinkError as exc:
@@ -115,7 +114,7 @@ def add(shell) -> None:
                 raise HTTPException(404, f"{one.name} isn't connected")
             tenant_id = ctx.active_tenant_id
             try:
-                asking = links.client(shell, one, link)
+                asking = links.client(shell, one, link.key)
             except links.LinkError as exc:
                 return shell.redirect("/admin/apps?error=" + quote_plus(str(exc)))
         try:

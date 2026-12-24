@@ -71,3 +71,10 @@ and its settings, not to be sent to a library. So the scaffold writes the pages,
 and a test in each application fails when they are stale. Nothing is generated
 that Dependabot has to edit: the Dockerfile and the lock file stay the
 application's.
+
+**12. Asking another application is in the core; being connected to one is the
+shell's.** Two of the applications had accounts and pages of their own before there
+was a shell, and they read from the others too. So the request, and what is said
+when it goes wrong, is `sibling`: the standard library and nothing else, given an
+address and a key. Where those are kept, who may set them and what the page looks
+like are the shell's, or the application's.

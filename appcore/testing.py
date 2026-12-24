@@ -1,6 +1,7 @@
-"""A provider to test federation against.
+"""What an application's tests stand in for: an identity provider, and the other
+applications it reads from.
 
-Shipped rather than copied. Every application built on this needs one, and four
+Shipped rather than copied. Every application built on this needs them, and four
 hand-written fakes would disagree about what a provider does long before anyone
 noticed.
 
@@ -21,6 +22,9 @@ tries to open a socket.
         url, pending = oidc.begin(provider)
         idp.claims = {"nonce": pending["nonce"]}
         identity = oidc.complete(provider, code="c", pending=pending)
+
+`OtherApps` answers for the applications a `sibling.Client` asks, and keeps a list
+of what it was asked.
 """
 
 from __future__ import annotations
@@ -28,7 +32,8 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import json
-from typing import Any
+import urllib.parse
+from typing import Any, Self
 
 # The one member a logout token's `events` claim must carry. Taken from `oidc`
 # rather than spelled twice: a test asserting that a WRONG event is refused
@@ -176,6 +181,39 @@ class FakeIdp:
         monkeypatch.setattr(oidc, "_fetch", self.fetch)
         monkeypatch.setattr(PyJWKClient, "get_signing_key_from_jwt",
                             lambda _self, token: self.signing_key(token))
+        return self
+
+
+class OtherApps:
+    """The other applications, as far as this one can tell: what each answers, and
+    what it was asked.
+
+        others = OtherApps().install(monkeypatch)
+        others.answers["library/books"] = {"books": []}
+        Client(LIBRARY, "http://library.example.test", "a key", 1).get("books")
+        assert others.asked == ["library/books?shelf=1"]
+
+    Each is known by the first part of its host name. A path nobody gave an answer to
+    is one that application doesn't have.
+    """
+
+    def __init__(self) -> None:
+        self.answers: dict[str, dict] = {}
+        self.asked: list[str] = []
+
+    def __call__(self, request) -> tuple[int, bytes]:
+        address = urllib.parse.urlsplit(request.full_url)
+        path = f"{address.hostname.split('.')[0]}/{address.path.removeprefix('/api/v1/')}"
+        self.asked.append(path + ("?" + address.query if address.query else ""))
+        if path not in self.answers:
+            return 404, b'{"detail": "Not Found"}'
+        return 200, json.dumps(self.answers[path], default=str).encode()
+
+    def install(self, monkeypatch) -> Self:
+        """Answer every `sibling.Client` in this process instead of the network."""
+        from . import sibling
+
+        monkeypatch.setattr(sibling, "_send", self)
         return self
 
 

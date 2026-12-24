@@ -139,6 +139,9 @@ it isn't under Settings: the linking page and the guide both send people there.
 `connect_offer(auth)` is what a button on an empty page says, naming whichever
 aren't connected yet, and nothing when there is none or for somebody who can't.
 
+The request itself is `appcore.sibling`, which an application with accounts and
+pages of its own can use without the shell.
+
 In a test, `others` stands in for them. Give it what the real one answers, copied
 from it once rather than written from memory.
 
