@@ -12,7 +12,8 @@ The scripts themselves are the app's, since the tables are.
 from __future__ import annotations
 
 from alembic import context
-from sqlalchemy import engine_from_config, event, pool
+from sqlalchemy import JSON, engine_from_config, event, pool
+from sqlalchemy.sql.elements import False_, True_
 
 from appcore import load_config
 
@@ -28,6 +29,21 @@ def run(metadata, settings_class) -> None:
         _offline(config, metadata)
     else:
         _online(config, metadata)
+
+
+def _as_written(kind: str, one, autogenerate):
+    """How `alembic revision --autogenerate` writes two things, so that a script it
+    makes on one database runs on the other.
+
+    Left alone it writes what it compiled for the database it is on: a boolean's
+    default as SQLite's 0, which Postgres refuses, and `JSONType` as its parts.
+    """
+    if kind == "server_default" and isinstance(getattr(one, "arg", None), (True_, False_)):
+        return "sa.true()" if isinstance(one.arg, True_) else "sa.false()"
+    if kind == "type" and isinstance(one, JSON):
+        autogenerate.imports.add("from appcore import JSONType")
+        return "JSONType"
+    return False
 
 
 def _offline(config, metadata) -> None:
@@ -71,7 +87,7 @@ def _online(config, metadata) -> None:
     with engine.connect() as connection:
         context.configure(
             connection=connection, target_metadata=metadata,
-            render_as_batch=True,
+            render_as_batch=True, render_item=_as_written,
             # Postgres already is; SQLite is once the driver lets it be.
             **({"transactional_ddl": True} if sqlite else {}))
         with context.begin_transaction():

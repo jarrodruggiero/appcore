@@ -871,7 +871,7 @@ dialog h2 { margin-top: 0; }
 /* A table row's own buttons. */
 .rowactions { display: flex; align-items: center; gap: 0.6rem; white-space: nowrap; }
 .rowactions form { margin: 0; }
-.rowactions button { margin: 0; }
+.rowactions button, .rowactions a.button { margin: 0; }
 /* On a cell it stays a cell: as a flex box it stops filling the row, and the line
    under it breaks away from the rest. */
 td.rowactions { display: table-cell; }
