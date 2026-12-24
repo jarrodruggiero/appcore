@@ -316,7 +316,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
-.commitbar { margin: var(--sp-3) 0; display: flex; gap: var(--sp-3); align-items: center; }
+.commitbar { margin: var(--sp-3) 0; display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
 .flash { background: rgba(21, 115, 71, 0.12); color: var(--up); border-radius: 8px; padding: 0.6rem 0.9rem; }
 .badge-on { background: var(--up); }
 .badge-off { background: var(--muted); }

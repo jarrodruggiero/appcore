@@ -3,7 +3,7 @@
 document.addEventListener("DOMContentLoaded", function () {
   var doc = document.documentElement;
   var report = { overflow: doc.scrollWidth - doc.clientWidth,
-                 wide: [], spill: [], panels: [], ragged: [] };
+                 wide: [], spill: [], panels: [], ragged: [], against: [], broken: [] };
 
   /* An element crossing the viewport edge is only a fault if nothing between
      it and the page is a scroll container. `.tablewrap` exists precisely so a
@@ -51,6 +51,40 @@ document.addEventListener("DOMContentLoaded", function () {
       report.ragged.push(cell.tagName.toLowerCase() +
         (cell.className ? "." + cell.className.split(" ")[0] : "") +
         " " + Math.round(own) + " in a row of " + Math.round(row));
+    }
+  });
+
+  /* A button right up against a card it isn't in looks like part of it. What is
+     in a shut <details> has a size and a place all the same: `checkVisibility`. */
+  function shown(selector) {
+    return Array.from(document.querySelectorAll(selector)).filter(function (el) {
+      return el.checkVisibility() && el.getBoundingClientRect().width > 0;
+    });
+  }
+  var cards = shown(".panel, .tile, .chartcard, .tablewrap");
+  shown("button, a.button").forEach(function (el) {
+    var b = el.getBoundingClientRect();
+    cards.forEach(function (card) {
+      var c = card.getBoundingClientRect();
+      var beside = b.right <= c.left || b.left >= c.right;
+      var apart = Math.max(b.top - c.bottom, c.top - b.bottom);
+      if (!beside && apart < 4 && !card.contains(el)) {
+        report.against.push(el.textContent.trim() + " " + Math.round(apart) + "px from ." +
+                            card.className.split(" ")[0]);
+      }
+    });
+  });
+
+  /* A word in two halves on a button too narrow for it. At a hyphen it may. */
+  shown("button, a.button").forEach(function (el) {
+    var texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (var text = texts.nextNode(); text; text = texts.nextNode()) {
+      for (var word of text.data.matchAll(/[^\s-]+/g)) {
+        var letters = document.createRange();
+        letters.setStart(text, word.index);
+        letters.setEnd(text, word.index + word[0].length);
+        if (letters.getClientRects().length > 1) { report.broken.push(word[0]); }
+      }
     }
   });
 
