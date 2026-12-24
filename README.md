@@ -28,6 +28,7 @@ app = create_app(settings)
 | `app` | The FastAPI factory: templates, static files, health endpoints |
 | `oidc` | Sign-in delegated to an identity provider, as a relying party |
 | `testing` | A provider that really signs, for testing federation |
+| `au` | The Australian financial year, and what tax a resident pays on an income |
 | `shell` | An extra: a whole application with nothing in it. Accounts, tenancy, settings, a setup wizard and the look they share. [How to build on it](docs/shell.md) |
 
 ## Where the line is
