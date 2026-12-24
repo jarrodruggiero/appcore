@@ -200,6 +200,30 @@ def test_an_unknown_choice_is_refused():
         configfile.coerce(option("log_level"), "CHATTY")
 
 
+@pytest.mark.parametrize("raw", [
+    "nursery.example.test", "nursery:8000", "ftp://nursery.example.test", "http://", "http://:8000",
+    "http://nursery.example.test:port", "http://nursery.example.test:99999", "http://[2001:db8::1",
+    "http://nursery.example.test?shop=1", "http://nursery.example.test/?",
+    "http://nursery.example.test/#shops",
+    # Every administrator is shown what is in this box.
+    "http://somebody@nursery.example.test", "http://:a-password@nursery.example.test",
+])
+def test_an_address_nothing_could_be_asked_at_is_refused(raw):
+    with pytest.raises(ValueError, match="Nursery address must be a web address, such as"):
+        configfile.coerce(option("links.nursery"), raw)
+
+
+@pytest.mark.parametrize("raw, kept", [
+    ("http://192.0.2.10:8000", "http://192.0.2.10:8000"),
+    (" http://192.0.2.10:8000/ ", "http://192.0.2.10:8000"),
+    ("https://example.test/nursery/", "https://example.test/nursery"),
+    ("http://[2001:db8::1]:8000", "http://[2001:db8::1]:8000"),
+    ("", None),
+])
+def test_an_address_is_kept_as_it_will_be_used(raw, kept):
+    assert configfile.coerce(option("links.nursery"), raw) == kept
+
+
 def test_a_malformed_date_is_refused():
     with pytest.raises(ValueError, match="YYYY-MM-DD"):
         configfile.coerce(option("watering.since"), "01/06/2015")

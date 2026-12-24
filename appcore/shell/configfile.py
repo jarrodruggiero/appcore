@@ -303,7 +303,7 @@ def _address(label: str, raw: str) -> str:
     except ValueError:
         parts = None
     if (parts is None or parts.scheme not in ("http", "https") or not parts.hostname
-            or parts.username or parts.query or parts.fragment):
+            or any(mark in raw for mark in "@?#")):
         raise ValueError(f"{label} must be a web address, such as http://192.0.2.10:8000.")
     return raw.rstrip("/")
 
