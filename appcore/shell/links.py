@@ -200,6 +200,17 @@ def _bound(shell, tenant_id: int):
     return tenancy.bind_unchecked(shell.session(), tenant_id)
 
 
+def offer(shell, ctx) -> str:
+    """What a button to connect another app says: only the ones that aren't yet, and
+    nothing for somebody who would be refused."""
+    if not ctx.is_owner:
+        return ""
+    with _bound(shell, ctx.active_tenant_id) as db:
+        done = set(db.scalars(select(t.Link.app).where(t.Link.remote_id.is_not(None))))
+    left = [one.name for key, one in shell.siblings.items() if key not in done]
+    return f"Connect {' or '.join(left)}" if left else ""
+
+
 def sync(shell, tenant_id: int, key: str) -> str | None:
     """Fetch from one app for one tenant. The problem, or None when it worked.
 
