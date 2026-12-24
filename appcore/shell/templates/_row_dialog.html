@@ -1,0 +1,6 @@
+<dialog id="add-{{ rows.path | replace('/', '') }}">
+  <h2>{{ rows.add_label }}</h2>
+  {% with row = none, asks = none, in_dialog = True, boxes = rows.boxes(none, given or {}) %}
+  {% include "_row_form.html" %}
+  {% endwith %}
+</dialog>

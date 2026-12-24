@@ -1,0 +1,13 @@
+{# `{{ tiles(them) }}`: a row of `tiles.Tile`. The arrow is there as well as the
+   colour, because the two colours are one to somebody red-green colour blind. #}
+{% macro tiles(them) %}
+<section class="tiles">
+  {% for one in them %}
+  <div class="tile {{ one.way | trend }}">
+    <span class="label">{{ one.label }}</span>
+    <span class="big">{{ one.way | arrow }}{{ one.big }}</span>
+    {% if one.sub %}<span class="sub">{{ one.sub }}</span>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endmacro %}

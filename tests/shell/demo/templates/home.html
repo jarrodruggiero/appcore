@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_tiles.html" import tiles %}
 {% block title %}{{ auth.active.name }} — {{ app_name }}{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>{{ auth.active.name }}</h1></div>
@@ -8,6 +9,22 @@
 <ul class="plainlist">
   {% for one in seedlings or [] %}<li class="seedling">{{ one.name }}</li>{% endfor %}
 </ul>
+{% if harvests %}
+{% if tiles_shown %}{{ tiles(tiles_shown) }}{% endif %}
+<h2 class="tablehead">Harvests
+  {% if auth.can_write %}<span class="tabletools">{% with rows = harvests, weight = "small" %}{% include "_row_add.html" %}{% endwith %}</span>{% endif %}
+</h2>
+<div class="tablewrap"><table>
+  <thead><tr><th>What</th><th>Picked</th><th class="num">Kilos</th><th></th></tr></thead>
+  <tbody>
+    {% for one in picked %}
+    <tr><td>{{ one.what }}</td><td>{{ one.picked | said }}</td><td class="num">{{ one.kilos | shown }}</td>
+      <td class="rowactions">{% if auth.can_write %}<a class="button secondary small" href="/harvests/{{ one.id }}">Edit</a>{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% if auth.can_write %}{% with rows = harvests %}{% include "_row_dialog.html" %}{% endwith %}{% endif %}
+{% endif %}
 {% if auth.can_write %}
 <form method="post" action="/beds" class="panel narrow">
   <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">

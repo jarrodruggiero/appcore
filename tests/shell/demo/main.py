@@ -17,13 +17,16 @@ from appcore.shell import (
     Words,
     auth,
     require_write,
+    rows,
     submissions,
+    typed,
 )
 from appcore.shell.charts import Chart, Mark, Series
 from appcore.shell.configfile import Option
 from appcore.shell.tables import RowId
+from appcore.shell.tiles import Tile
 
-from .models import Bed, Seedling
+from .models import Bed, Harvest, Seedling
 from .settings import DemoSettings
 
 CLIMATES = ("temperate", "tropical", "arid")
@@ -75,11 +78,42 @@ app = shell.app
 settings = shell.settings
 
 
+class Harvests(rows.Rows):
+    model, path, listed_on, nav = Harvest, "/harvests", "/", "home"
+    form, add_label, back_label = "_harvest_form.html", "Add a harvest", "Garden"
+
+    def given(self, db, ctx):
+        return {"suggested": db.scalars(select(Bed.name).order_by(Bed.name)).all()}
+
+    def boxes(self, row, given):
+        return {"what": row.what if row else "", "picked": row.picked if row else "2026-07-01",
+                "kilos": typed.shown(row.kilos) if row else ""}
+
+    def read(self, form, given, row):
+        return {"what": typed.needed(typed.words(form.get("what"), Harvest.what, "What"), "What"),
+                "picked": typed.needed(typed.day(form.get("picked"), "Picked"), "Picked"),
+                "kilos": typed.figure(form.get("kilos"), Harvest.kilos, "Kilos", least=0)}
+
+    def called(self, row):
+        return row.what
+
+    def asks(self, row, given):
+        return None if row.what == "Weeds" else super().asks(row, given)
+
+
+HARVESTS = Harvests()
+rows.keep(shell, HARVESTS)
+
+
 @app.get("/")
 def home(request: Request):
     with shell.scoped(request) as (ctx, db):
+        picked = db.scalars(select(Harvest).order_by(Harvest.picked, Harvest.id)).all()
         return shell.render(request, ctx, "home.html", {
-            "active_nav": "home",
+            "active_nav": "home", "harvests": HARVESTS, "given": HARVESTS.given(db, ctx),
+            "picked": picked, "tiles_shown": [
+                Tile("Picked", f"{sum(one.kilos or 0 for one in picked)} kg", "this year", way=1),
+                Tile("Beds", "2")] if picked else [],
             "beds": db.scalars(select(Bed).order_by(Bed.name)).all(),
             "seedlings": db.scalars(select(Seedling).order_by(Seedling.name)).all()})
 

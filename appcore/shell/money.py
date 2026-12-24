@@ -102,15 +102,16 @@ class FigureError(ValueError):
 _SHOWN = 20
 
 
-def parse(text, column, name: str | None = None) -> Decimal:
+def parse(text, column, name: str | None = None, *, typed: str | None = None) -> Decimal:
     """Text a person typed or a file carried, as a number that fits `column`.
 
     A bare `Decimal(text)` accepts `NaN` (whose comparisons then raise),
     `Infinity` (which saves), and `1E+999999` (finite, but SQLite stores a float
     and reads it back as Infinity while Postgres refuses it with an overflow).
     This refuses all three with a message naming the field, `name`, and the
-    value. Zero, sign and meaning stay with the caller: it only says whether the
-    figure is a figure and fits.
+    value, or what was `typed` where the caller tidied it first. Zero, sign and
+    meaning stay with the caller: it only says whether the figure is a figure and
+    fits.
 
     "Fits" is judged after rounding to the column's scale, because the database
     rounds on the way in: 999999999999.999999999 is under 10**12 as typed and is
@@ -118,7 +119,8 @@ def parse(text, column, name: str | None = None) -> Decimal:
     """
     raw = str(text).strip()
     label = f"{name}: " if name else ""
-    shown = repr(raw if len(raw) <= _SHOWN else raw[:_SHOWN] + "…")
+    said = raw if typed is None else typed.strip()
+    shown = repr(said if len(said) <= _SHOWN else said[:_SHOWN] + "…")
     try:
         value = Decimal(raw)
     except InvalidOperation:

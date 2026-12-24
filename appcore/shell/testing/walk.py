@@ -91,8 +91,9 @@ class Field:
 @dataclass
 class Walk:
     shell: Any
-    # (session bound to the tenant, tenant id) -> {path or field name: value}.
-    # Called again for every request, so a route that deletes one always has one.
+    # (session bound to the tenant, tenant id) -> {path or field name: value}, and
+    # for each of its lists (rows.py) {that list's path: a row's id}. Called again
+    # for every request, so a route that deletes one always has one.
     furnish: Callable[..., dict] = lambda db, tenant_id: {}
     # A careful value for a field: by name, or by "/path name" for one route's. A
     # function is given a number that is new each time; None leaves the field out.
@@ -119,7 +120,8 @@ class Walk:
         return [route for route in all_routes(self.shell.app)
                 if route.path not in self.skip
                 and not route.path.startswith(("/openapi", "/docs", "/redoc"))
-                and (self.shells_own or not route.endpoint.__module__.startswith("appcore."))]
+                and (self.shells_own or hasattr(route.endpoint, "rows")
+                     or not route.endpoint.__module__.startswith("appcore."))]
 
     def writes(self) -> list:
         return [route for route in self.routes() if method(route) != "GET"]
@@ -150,6 +152,13 @@ class Walk:
         if route.path.startswith("/api/"):
             # Which tenant: read by `auth.api_session`, for every one of them.
             out.append(Field(self.shell.words.param, "query"))
+        rows = getattr(route.endpoint, "rows", None)
+        if rows and method(route) != "GET" and not route.path.endswith("/remove"):
+            # A list's form is one template, so its fields are what is in it.
+            env = self.shell.templates.env
+            source = env.loader.get_source(env, rows.form)[0]
+            out += [Field(name, "form")
+                    for name in dict.fromkeys(re.findall(r'\bname="(\w+)"', source))]
         return out + self.by_hand.get(route.path, [])
 
     # --- one careful request ---------------------------------------------- #
@@ -158,8 +167,12 @@ class Walk:
         """What a careful person would send: every field, with something in it
         that belongs there. `n` keeps two of them apart."""
         out = {}
+        rows = getattr(route.endpoint, "rows", None)
         for one in self.fields(route):
             if one.name in ("submission", "_csrf") or one.where == "file":
+                continue
+            if rows and one.name == "row_id":
+                out[one.name] = made[rows.path]
                 continue
             for name in (f"{route.path} {one.name}", one.name):
                 if name in self.values:
