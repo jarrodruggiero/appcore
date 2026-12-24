@@ -65,6 +65,27 @@ call to `migrating.run`.
 | `_endpoints.html` | its API, listed on the profile page |
 | `static/app.css` | its own styles, loaded after the shared ones |
 
+## Charts
+
+A chart is described once, and drawn and written out as a table from that:
+
+```python
+Chart("nest", labels=years, series=(
+    Series("Expected", expected),
+    Series("Poor to good run", poor, top=good, form="band")),
+    marks=(Mark(12, "Age Pension"),))
+```
+
+```jinja
+{% from "_chart.html" import chart, chart_scripts %}
+{{ chart(nest, "Where it's heading") }}
+{% block scripts %}{{ chart_scripts() }}{% endblock %}
+```
+
+The colours are the theme's. Two of them, because the second and third measure
+the same to somebody who is red-green colour blind: a third series is told apart
+by its shape, `band`, `missing` or `dashed`.
+
 ## Reading from another application
 
 A `Sibling` says what to ask another application for, and how to save it. Whoever

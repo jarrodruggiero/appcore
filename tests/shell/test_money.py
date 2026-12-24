@@ -20,6 +20,13 @@ def test_an_amount_says_which_money_it_is(value, currency, said):
     assert money.text(value, currency) == said
 
 
+@pytest.mark.parametrize("value, said", [
+    (Decimal("612000.49"), "$612,000"), (Decimal("-0.5"), "-$1"), (0.4, "$0"), (-0.4, "$0"),
+    (None, "—"), (1e40, "$" + f"{int(1e40):,}")])
+def test_to_the_dollar(value, said):
+    assert money.whole(value) == said
+
+
 def test_digits_alone():
     assert money.plain(Decimal("1234567.891")) == "1,234,567.89"
     assert money.plain(None) == "—"
@@ -56,7 +63,7 @@ def test_a_message_does_not_repeat_a_pasted_page():
 
 @pytest.mark.parametrize("name, value, said", [
     ("money", Decimal("1.5"), "1.50"), ("cash", Decimal("1.5"), "$1.50"),
-    ("cash", None, "—"), ("pct", Decimal("0.0725"), "+7.25%"), ("pct", None, "—"),
+    ("cash", None, "—"), ("whole", Decimal("1.5"), "$2"), ("pct", Decimal("0.0725"), "+7.25%"), ("pct", None, "—"),
 ])
 def test_what_a_template_writes(app_shell, name, value, said):
     written = app_shell.templates.env.filters[name](value)

@@ -332,6 +332,7 @@ select:focus-visible, textarea:focus-visible {
 tr.muted td { opacity: 0.55; }
 pre.note { overflow-x: auto; background: var(--sunken); border-radius: 8px; padding: 0.8rem; }
 
+.chartgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--sp-4); margin-top: var(--sp-3); }
 .chartcard { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: var(--sp-4); box-shadow: var(--shadow-sm); }
 .chartcard.wide { grid-column: 1 / -1; }
@@ -1056,12 +1057,13 @@ h2 > a.button, h2 > button { font-size: 0.78rem; padding: 0.25rem 0.6rem;
      517px on a 412px screen and took the whole page sideways with it. The
      collapse looked like it had not applied at all; it had, and the column was
      simply refusing to be narrower than its widest child. */
-  .evenpair, .accountcols, .pair, .columns, .detected, .settingrow, .wizard {
+  .evenpair, .accountcols, .pair, .columns, .detected, .settingrow, .chartgrid, .wizard {
     grid-template-columns: minmax(0, 1fr);
   }
   /* …and the children must be allowed to shrink too, or they set the floor
      from inside instead. */
-  .evenpair > *, .accountcols > *, .pair > *, .columns > *, .wizard > * { min-width: 0; }
+  .evenpair > *, .accountcols > *, .pair > *, .columns > *, .chartgrid > *,
+  .wizard > * { min-width: 0; }
   /* A long unbroken token — a path, an environment variable name, a URL — is
      the other way a column gets held open from the inside. */
   .panel, .panel p, code, pre { overflow-wrap: anywhere; }

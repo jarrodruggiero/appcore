@@ -4,6 +4,7 @@ the page says when it goes wrong."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -75,6 +76,22 @@ def test_a_key_to_one_thing_connects_and_fetches_in_one_go(nursery, signed_in, s
     assert (link.remote_id, link.remote_name, link.problem) == (7, "Greenhouse", None)
     assert link.synced_at is not None
     assert grown(session_factory) == ["tomato"]
+
+
+def test_an_app_is_told_when_it_last_asked(nursery, signed_in, shell, monkeypatch):
+    """So that it can ask for the past once, and not at every fetch."""
+    since = []
+    asking = replace(shell.siblings["nursery"],
+                     fetch=lambda client: since.append(client.since) or [])
+    monkeypatch.setitem(shell.siblings, "nursery", asking)
+    nursery.shops.append({"id": 9, "name": "Potting shed"})
+    connect(signed_in)
+    for remote_id in ("7", "7", "9"):
+        signed_in.submit(f"{APPS}/nursery/choose", remote_id=remote_id)
+
+    first, again, another = since
+    assert first is None and another is None, "nothing of either had been fetched"
+    assert again.tzinfo is not None
 
 
 def test_the_key_is_never_shown_again(nursery, signed_in):
