@@ -460,6 +460,8 @@ class Walk:
         @pytest.mark.visual
         @_each(found)
         def test(route, shell, people, session_factory, sign_in):
+            # On another device as well, so that there is one to sign out.
+            sign_in(people.owner)
             world = self.world(route, shell, people, session_factory, sign_in)
             answer = self.send(world, route,
                                self.careful(route, self.furnished(session_factory, world.tenant)))

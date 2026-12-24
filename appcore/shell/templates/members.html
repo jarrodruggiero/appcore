@@ -30,7 +30,7 @@
     <tbody>
       {% for m, u in rows %}
       <tr>
-        <td>{{ u.name }}{% if u.id == auth.user.id %} <span class="sub">(you)</span>{% endif %}</td>
+        <td>{{ u.name }}{% if u.id == auth.user.id %} <span class="badge">you</span>{% endif %}</td>
         <td>{{ u.email }}</td>
         <td>
           {% if auth.is_owner %}

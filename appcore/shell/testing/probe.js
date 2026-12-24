@@ -3,7 +3,8 @@
 document.addEventListener("DOMContentLoaded", function () {
   var doc = document.documentElement;
   var report = { overflow: doc.scrollWidth - doc.clientWidth,
-                 wide: [], spill: [], panels: [], ragged: [], against: [], broken: [] };
+                 wide: [], spill: [], panels: [], ragged: [], against: [], touching: [], broken: [],
+                 hidden: [], crowded: [] };
 
   /* An element crossing the viewport edge is only a fault if nothing between
      it and the page is a scroll container. `.tablewrap` exists precisely so a
@@ -54,28 +55,39 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  /* A button right up against a card it isn't in looks like part of it. What is
-     in a shut <details> has a size and a place all the same: `checkVisibility`. */
-  function shown(selector) {
-    return Array.from(document.querySelectorAll(selector)).filter(function (el) {
+  /* What is in a shut <details> has a size and a place: `checkVisibility`. */
+  function shown(selector, within) {
+    return Array.from((within || document).querySelectorAll(selector)).filter(function (el) {
       return el.checkVisibility() && el.getBoundingClientRect().width > 0;
     });
   }
+
+  /* A button right up against a card it isn't in looks like part of it, and two
+     cards with nothing between them look like one that went wrong. */
+  function touch(a, b) {
+    var one = a.getBoundingClientRect(), two = b.getBoundingClientRect();
+    var beside = one.right <= two.left || one.left >= two.right;
+    var apart = Math.max(one.top - two.bottom, two.top - one.bottom);
+    return !beside && apart < 4 && !a.contains(b) && !b.contains(a);
+  }
+  function kind(card) { return "." + card.className.split(" ")[0]; }
   var cards = shown(".panel, .tile, .chartcard, .tablewrap");
   shown("button, a.button").forEach(function (el) {
-    var b = el.getBoundingClientRect();
     cards.forEach(function (card) {
-      var c = card.getBoundingClientRect();
-      var beside = b.right <= c.left || b.left >= c.right;
-      var apart = Math.max(b.top - c.bottom, c.top - b.bottom);
-      if (!beside && apart < 4 && !card.contains(el)) {
-        report.against.push(el.textContent.trim() + " " + Math.round(apart) + "px from ." +
-                            card.className.split(" ")[0]);
-      }
+      if (touch(el, card)) { report.against.push(el.textContent.trim() + " on " + kind(card)); }
+    });
+  });
+  cards.forEach(function (card, n) {
+    cards.slice(n + 1).forEach(function (other) {
+      if (touch(card, other)) { report.touching.push(kind(card) + " on " + kind(other)); }
     });
   });
 
-  /* A word in two halves on a button too narrow for it. At a hyphen it may. */
+  /* A label in two halves: a badge over two lines, or a word on a button too
+     narrow for it. At a hyphen it may. */
+  shown(".badge").forEach(function (el) {
+    if (el.getClientRects().length > 1) { report.broken.push(el.textContent.trim()); }
+  });
   shown("button, a.button").forEach(function (el) {
     var texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (var text = texts.nextNode(); text; text = texts.nextNode()) {
@@ -86,6 +98,26 @@ document.addEventListener("DOMContentLoaded", function () {
         if (letters.getClientRects().length > 1) { report.broken.push(word[0]); }
       }
     }
+  });
+
+  /* What a scroller hides. A wide table may scroll on a phone, but a desk has the
+     room, and nobody goes looking for a button they can't see. On any screen, one
+     long name shouldn't have all of it while the figures wait off to the side. */
+  shown(".tablewrap").forEach(function (wrap) {
+    if (wrap.scrollWidth <= wrap.clientWidth + 1) { return; }
+    var edge = wrap.getBoundingClientRect().right;
+    if (doc.clientWidth > 900) {
+      shown("button, a.button", wrap).forEach(function (el) {
+        if (el.getBoundingClientRect().right > edge) {
+          report.hidden.push(el.textContent.trim());
+        }
+      });
+    }
+    shown("td", wrap).forEach(function (cell) {
+      if (cell.colSpan === 1 && cell.getBoundingClientRect().width > 0.6 * wrap.clientWidth) {
+        report.crowded.push(cell.textContent.trim().slice(0, 40));
+      }
+    });
   });
 
   /* ── the floating panels ──────────────────────────────────────────────

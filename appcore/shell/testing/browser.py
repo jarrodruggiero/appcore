@@ -27,8 +27,8 @@ HERE = Path(__file__).parent
 SHELL_STATIC = HERE.parent / "static"
 PROBE = (HERE / "probe.js").read_text(encoding="utf-8")
 
-# The layout's design width, and a phone's in CSS pixels.
-WIDTHS = {"desktop": 1400, "phone": 412}
+# The layout's design width, a small laptop's, and a phone's in CSS pixels.
+WIDTHS = {"desktop": 1400, "laptop": 1200, "phone": 412}
 
 # Names first, absolute paths second: a Linux runner has one on PATH and nothing
 # under /Applications, and a Mac has it the other way round.
@@ -121,7 +121,8 @@ def measured(page: str, *folders: Path) -> dict[str, dict]:
         frames = "".join(f'<iframe src="page.html" style="width:{width}px;height:900px;border:0">'
                          "</iframe>" for width in WIDTHS.values())
         (root / "frames.html").write_text(FRAMES % frames, encoding="utf-8")
-        dom = run(root / "frames.html", "--dump-dom", "--window-size=2000,960")
+        dom = run(root / "frames.html", "--dump-dom",
+                  f"--window-size={sum(WIDTHS.values()) + 100},960")
     found = re.search(r'<pre id="result">(.*?)</pre>', dom, re.S)
     assert found, "the probe did not finish"
     titles = json.loads(html.unescape(found.group(1)))
@@ -138,7 +139,10 @@ def faults(report: dict) -> list[str]:
                       ("panels", "popups off screen"),
                       ("ragged", "a cell that does not fill its row"),
                       ("against", "a button against a card"),
-                      ("broken", "a word broken in two")):
+                      ("touching", "two cards with no gap"),
+                      ("broken", "a label broken in two"),
+                      ("hidden", "a button out of sight"),
+                      ("crowded", "one column hiding the rest")):
         if report[key]:
             found.append(f"{what}: {', '.join(report[key][:4])}")
     return found

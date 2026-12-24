@@ -463,6 +463,10 @@ def template_problems(name: str, text: str, elsewhere: str = "") -> list[str]:
     problems = []
     if re.search(r"<a\b[^>]*>\s*<button", text):
         problems.append("a button inside a link: two tab stops, and two styles to disagree")
+    for bar in re.findall(r'<div class="commitbar">.*?</div>', text, re.S):
+        for link in re.findall(r"<a\b[^>]*>", bar):
+            if not re.search(r'class="[^"]*\bbutton\b', link):
+                problems.append(f"a link among the buttons that isn't one: {link[:60]}")
     for handler in re.findall(r"\son[a-z]+=\"([^\"]*)\"", text):
         if "{{" in handler or "{%" in handler:
             problems.append(f"text from the page inside a script: {handler[:60]}")

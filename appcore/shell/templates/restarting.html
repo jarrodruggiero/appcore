@@ -2,6 +2,7 @@
 {% block title %}Restarting — {{ app_name }}{% endblock %}
 {% block content %}
 
+<a class="backlink button secondary" href="/admin/settings">&larr; Settings</a>
 <h1>Restarting</h1>
 
 {% if saved %}<p class="panel ok">Settings saved.</p>{% endif %}
@@ -15,8 +16,6 @@
 <p class="panel warn"><strong>The application is shutting down and will not
 start again on its own.</strong><br>{{ supervision.detail }}</p>
 {% endif %}
-
-<p><a href="/admin/settings">Back to settings</a></p>
 
 {% if supervision.restarts %}
 <script>

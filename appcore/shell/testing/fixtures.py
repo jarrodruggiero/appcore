@@ -40,6 +40,8 @@ __all__ = [
 ]
 
 CONFIG_FILE = configfile.CONFIG_FILE
+# What a browser calls itself: "Firefox on Windows" is as wide as a device gets.
+FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
 # Generated tests: the same examples every run, so a red one is red for a reason.
 # Their fixtures are files a test overwrites, which is what the health check they
@@ -228,7 +230,8 @@ def sign_in(shell, session_factory):
                 select(t.Member.tenant_id).where(t.Member.user_id == user_id)
                 .order_by(t.Member.tenant_id))
             raw = auth.create_session(session, user, shell.settings,
-                                      active_tenant_id=tenant, awaiting_totp=pending)
+                                      active_tenant_id=tenant, awaiting_totp=pending,
+                                      ip="203.0.113.207", user_agent=FIREFOX)
             session.flush()
             token = session.scalar(
                 select(t.UserSession.csrf_token).where(t.UserSession.user_id == user_id)

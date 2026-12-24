@@ -265,18 +265,23 @@ a { color: var(--accent); }
   border-radius: var(--radius); box-shadow: var(--shadow-sm); }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: var(--sp-2) var(--sp-3); text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
-tbody tr:last-child td { border-bottom: none; }
+tbody tr:last-child > * { border-bottom: none; }
 thead th { background: var(--sunken); }
 th { color: var(--muted); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
 /* Row hover, scoped to real data tables. */
 .tablewrap tbody tr { transition: background-color 0.12s ease; }
 .tablewrap tbody tr:hover { background: var(--accent-soft); }
+/* The cell that says what a row is, with the rest of it on a second line. Words
+   wrap, so that the figures and the buttons beside them are on the screen. */
+.words .sub { display: block; }
+.tablewrap .words, .tablewrap .words .sub { white-space: normal; }
+.tablewrap .words { min-width: 7rem; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.up { color: var(--up); } td.down { color: var(--down); }
 .notecell { white-space: normal; max-width: 26rem; color: var(--muted); font-size: var(--fs-small); }
 
 .ccy { font-size: 0.7rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.25rem; margin-left: 0.3rem; color: var(--muted); }
-.badge { background: var(--accent); color: var(--on-badge); border-radius: 4px; font-size: 0.7rem; padding: 0.05rem 0.35rem; }
+.badge { background: var(--accent); color: var(--on-badge); border-radius: 4px; font-size: 0.7rem; padding: 0.05rem 0.35rem; white-space: nowrap; }
 
 .columns { display: grid; grid-template-columns: 1fr 2fr; gap: 1.2rem; align-items: start; }
 @media (max-width: 800px) { .columns { grid-template-columns: 1fr; }
@@ -284,6 +289,10 @@ td.up { color: var(--up); } td.down { color: var(--down); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: var(--sp-4); box-shadow: var(--shadow-sm); }
+/* A card under a heading, or a table and the form that adds to it, which may have a
+   shut dialog between them. */
+h1 + .panel, .tablewrap + .panel, .panel + .tablewrap,
+.tablewrap + dialog + .panel { margin-top: var(--sp-4); }
 .panel.error { border-color: var(--down); }
 .panel label { display: block; margin: var(--sp-2) 0; }
 .panel input, .panel select { display: block; margin-top: var(--sp-1); padding: 0.45rem 0.6rem; width: 100%; max-width: 22rem;
@@ -977,7 +986,9 @@ h2 > a.button, h2 > button { font-size: 0.78rem; padding: 0.25rem 0.6rem;
    single-column page and fights the grid, so it is dropped inside one. */
 .accountcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0 1.6rem; align-items: start; }
-@media (max-width: 900px) { .accountcols { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  .accountcols { grid-template-columns: 1fr; }
+  .accountcols > div + div { margin-top: var(--sp-4); }
 }
 .accountcols .narrow { max-width: none; }
 .accountcols > div > section:first-child h2 { margin-top: 0.6rem; }
@@ -1098,10 +1109,12 @@ h2 > a.button, h2 > button { font-size: 0.78rem; padding: 0.25rem 0.6rem;
   /* A wide table still scrolls inside its own wrapper — that is correct, and
      the wrapper must not be what pushes the page sideways. */
   .tablewrap { max-width: 100%; }
-  /* Words wrap, so that the figures beside them are on the screen. `.words` is
-     the cell that says what a row is. */
-  .tablewrap th, .tablewrap .words, .tablewrap .sub { white-space: normal; }
-  .tablewrap .words { min-width: 7rem; }
+  .tablewrap th, .tablewrap .sub { white-space: normal; }
+  /* A row's form is as wide as its box, with the button under it. */
+  .tablewrap td.rowactions, .tablewrap td form { white-space: normal; }
+  .tablewrap td form { flex-wrap: wrap; }
+  .tablewrap td button { white-space: nowrap; }
+  .tablewrap td form input { width: 10rem; }
   .tablewrap th, .tablewrap td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
 }
 

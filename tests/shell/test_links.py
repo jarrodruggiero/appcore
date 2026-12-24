@@ -311,7 +311,7 @@ def test_two_connected_apps_sit_one_under_the_other(answers, nursery, signed_in,
 
     page = signed_in.get(APPS).text
     assert page.count("Fetch now") == 2 and page.count("Can't fetch") == 2 * len(answers)
-    assert [browser.faults(one) for one in browser.measured(page).values()] == [[], []]
+    assert [browser.faults(one) for one in browser.measured(page).values()] == [[], [], []]
 
 
 # --------------------------------------------------------------------------- #
