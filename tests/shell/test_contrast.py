@@ -16,6 +16,7 @@ import pytest
 
 import appcore.shell as shell_package
 from appcore.shell import theming
+from appcore.shell.testing import browser
 
 CSS = (Path(shell_package.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
 FLOOR = 4.5
@@ -99,3 +100,21 @@ def test_the_device_dark_mode_is_the_chosen_dark_mode():
     for accent in ACCENTS:
         assert (_tokens(f'body[data-theme="auto"][data-accent="{accent}"]', CSS)
                 == _tokens(f'body[data-theme="dark"][data-accent="{accent}"]'))
+
+
+@pytest.mark.visual
+@pytest.mark.parametrize("theme, device, drawn", [
+    ("light", "dark", "normal"), ("dark", "light", "dark"),
+    ("auto", "light", "normal"), ("auto", "dark", "dark")])
+def test_the_browser_draws_its_own_parts_for_the_theme(theme, device, drawn):
+    """The icon in a date box was black on black in the dark theme, and the page's
+    scrollbar white beside it."""
+    answer = browser.answer(f'''<!doctype html><html><head><style>{CSS}</style></head>
+        <body data-theme="{theme}"><input type="date"><pre id="result"></pre><script>
+        var scheme = (it) => getComputedStyle(it).colorScheme;
+        document.getElementById("result").textContent = JSON.stringify([
+          matchMedia("(prefers-color-scheme: dark)").matches,
+          scheme(document.documentElement), scheme(document.querySelector("input"))]);
+        </script></body></html>''', 500,
+        f"--blink-settings=preferredColorScheme={('dark', 'light').index(device)}")
+    assert answer == [device == "dark", drawn, drawn]

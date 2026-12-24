@@ -101,12 +101,12 @@ def run(page: Path, *options: str) -> str:
         capture_output=True, text=True, timeout=90, check=False).stdout
 
 
-def answer(page: str, width: int = 1400) -> Any:
+def answer(page: str, width: int = 1400, *options: str) -> Any:
     """What a page's own script left in `<pre id="result">`, as JSON."""
     with tempfile.TemporaryDirectory() as folder:
         saved = Path(folder) / "page.html"
         saved.write_text(page, encoding="utf-8")
-        dom = run(saved, "--dump-dom", f"--window-size={max(width, 500)},2000")
+        dom = run(saved, "--dump-dom", f"--window-size={max(width, 500)},2000", *options)
     found = re.search(r'<pre id="result">(.*?)</pre>', dom, re.S)
     assert found, "the page's script did not finish"
     return json.loads(html.unescape(found.group(1)))

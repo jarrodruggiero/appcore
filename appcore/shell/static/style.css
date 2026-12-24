@@ -166,6 +166,17 @@ body[data-theme="dark"] {
   --viz-grid: #242a3c; --viz-axis: #3a4159; --viz-ink: #98a0bb;
 }
 
+/* What the browser draws itself goes by this: the icon in a date box, the list a
+   select drops down, the scrollbars. Untold, it draws them for a light page, and
+   that icon is black on black. On the root, whose scrollbar the page's is; on
+   screen only, or a printed page's margins are black too. */
+@media screen {
+  :root:has(body[data-theme="dark"]) { color-scheme: dark; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:has(body[data-theme="auto"]) { color-scheme: dark; }
+}
+
 /* Accents, per mode. Each keeps its own hue in the lead and runs to an
    analogous neighbour, so "teal" still reads teal rather than every account
    getting the same violet. */
