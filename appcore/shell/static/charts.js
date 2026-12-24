@@ -197,6 +197,8 @@
         },
         y: {
           stacked: data.stacked, beginAtZero: true, grid: { color: t.grid },
+          /* Room for the names of the marks, above what is drawn. */
+          grace: data.marks.length ? "15%" : 0,
           border: { display: false },
           ticks: {
             color: t.ink, maxTicksLimit: 6,
