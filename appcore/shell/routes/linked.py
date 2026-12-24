@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import contextmanager
 from typing import Annotated
 from urllib.parse import quote_plus
 
@@ -31,6 +32,12 @@ def add(shell) -> None:
             raise HTTPException(404, "no such app")
         return shell.siblings[key]
 
+    def connected(db, one: links.Sibling):
+        link = links.find(db, one.key)
+        if link is None:
+            raise HTTPException(404, f"{one.name} isn't connected")
+        return link
+
     def page(request: Request, ctx, db, *, error: str = "", saved: str = "",
              choose: tuple[str, list[dict]] | None = None,
              status_code: int = 200) -> HTMLResponse:
@@ -49,6 +56,18 @@ def add(shell) -> None:
         return shell.render(request, ctx, "linked.html", {
             "active_nav": "admin", "rows": rows, "error": error, "saved": saved,
             "refresh_hours": shell.settings.links.refresh_hours}, status_code=status_code)
+
+    @contextmanager
+    def back(request: Request, tenant_id: int):
+        """The session again, once the other app has answered: still an owner, and
+        still in the same tenant. Another tab can have switched it meanwhile, to one
+        this person may only look at."""
+        with shell.scoped(request) as (ctx, db):
+            if ctx.active_tenant_id != tenant_id:
+                raise HTTPException(409, f"You switched {shell.words.tenant} before that was "
+                                         "done, so nothing was changed. Try again.")
+            require_owner(ctx)
+            yield ctx, db
 
     @app.get("/admin/apps", response_class=HTMLResponse)
     def linked_apps(request: Request, error: str = "", saved: str = ""):
@@ -84,7 +103,7 @@ def add(shell) -> None:
                 raise links.LinkError(f"That key doesn't reach any {one.noun}.")
         except links.LinkError as exc:
             return shell.redirect("/admin/apps?error=" + quote_plus(str(exc)))
-        with shell.scoped(request) as (ctx, db):
+        with back(request, tenant_id) as (ctx, db):
             old = links.find(db, one.key)
             if old is not None:
                 db.delete(old)
@@ -109,9 +128,7 @@ def add(shell) -> None:
         with shell.scoped(request) as (ctx, db):
             require_owner(ctx)
             await auth.verify_csrf(request, db)
-            link = links.find(db, one.key)
-            if link is None:
-                raise HTTPException(404, f"{one.name} isn't connected")
+            link = connected(db, one)
             tenant_id = ctx.active_tenant_id
             try:
                 asking = links.client(shell, one, link.key)
@@ -121,12 +138,12 @@ def add(shell) -> None:
             reaches = await asyncio.to_thread(asking.tenants)
         except links.LinkError as exc:
             return shell.redirect("/admin/apps?error=" + quote_plus(str(exc)))
-        with shell.scoped(request) as (ctx, db):
+        with back(request, tenant_id) as (ctx, db):
             # Named from what the other app just said, never from the form.
             chosen = next((r for r in reaches if r["id"] == remote_id), None)
             if chosen is None:
                 return page(request, ctx, db, choose=(one.key, reaches))
-            link = links.find(db, one.key)
+            link = connected(db, one)
             if link.remote_id != chosen["id"]:
                 link.synced_at = None          # nothing of this one's has been
             link.remote_id, link.remote_name = chosen["id"], chosen["name"][:80]
