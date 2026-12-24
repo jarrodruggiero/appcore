@@ -3,9 +3,7 @@ adds `app_shell`: a session fixture returning the app's own `Shell`."""
 
 from __future__ import annotations
 
-import json
 import shutil
-import urllib.parse
 from types import SimpleNamespace
 
 import pytest
@@ -14,9 +12,10 @@ from hypothesis import HealthCheck
 from hypothesis import settings as generated
 from sqlalchemy import select, text
 
-from appcore import make_session_factory, oidc, upgrade_to_head
+from appcore import make_session_factory, oidc, sibling, upgrade_to_head
 from appcore.config import DatabaseSettings
 from appcore.db import make_engine
+from appcore.testing import OtherApps
 
 from .. import auth, configfile, federation, lifecycle, links, tenancy
 from ..tables import t
@@ -143,7 +142,7 @@ def _no_network(monkeypatch):
         pytest.fail(f"a test tried to reach the network: {tried[-1]}", pytrace=False)
 
     monkeypatch.setattr(oidc, "_fetch", blocked)
-    monkeypatch.setattr(links, "_send", blocked)
+    monkeypatch.setattr(sibling, "_send", blocked)
     yield tried
     if tried:
         pytest.fail(f"a test tried to reach the network: {tried}", pytrace=False)
@@ -281,30 +280,18 @@ def with_key(shell, people, session_factory):
 # The other apps
 # --------------------------------------------------------------------------- #
 
-class Others:
-    """The other apps, as far as this one can tell: what each answers, and what it
-    was asked.
+class Others(OtherApps):
+    """The other apps, for an app whose tenants are connected to them.
 
         others.answers["stocktake/portfolio"] = {"value": 1200, …}
         others.connect("stocktake", people.tenant)
         assert others.sync("stocktake", people.tenant) is None
         assert others.asked == ["stocktake/portfolio?portfolio=1"]
-
-    A path nobody gave an answer to is one that app doesn't have.
     """
 
     def __init__(self, shell, session_factory):
+        super().__init__()
         self._shell, self._session = shell, session_factory
-        self.answers: dict[str, dict] = {}
-        self.asked: list[str] = []
-
-    def __call__(self, request) -> tuple[int, bytes]:
-        address = urllib.parse.urlsplit(request.full_url)
-        path = f"{address.hostname.split('.')[0]}/{address.path.removeprefix('/api/v1/')}"
-        self.asked.append(path + ("?" + address.query if address.query else ""))
-        if path not in self.answers:
-            return 404, b'{"detail": "Not Found"}'
-        return 200, json.dumps(self.answers[path], default=str).encode()
 
     def connect(self, key: str, tenant_id: int, *, to: int = 1, name: str = "Theirs") -> None:
         """As an owner would have, by pasting a key and choosing."""
@@ -322,6 +309,4 @@ class Others:
 def others(shell, session_factory, monkeypatch):
     for key in shell.siblings:
         monkeypatch.setattr(shell.settings.links, key, f"http://{key}.example.test")
-    found = Others(shell, session_factory)
-    monkeypatch.setattr(links, "_send", found)
-    return found
+    return Others(shell, session_factory).install(monkeypatch)

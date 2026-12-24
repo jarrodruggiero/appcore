@@ -6,13 +6,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import replace
-from decimal import Decimal
 
 import pytest
 from demo.models import Seedling
 from factories import reading
 from sqlalchemy import select
 
+from appcore import sibling
 from appcore.shell import links, tenancy
 from appcore.shell.tables import t
 from appcore.shell.testing import browser, said
@@ -46,7 +46,7 @@ class Nursery:
 def nursery(monkeypatch, shell):
     monkeypatch.setattr(shell.settings.links, "nursery", ADDRESS)
     other = Nursery()
-    monkeypatch.setattr(links, "_send", other)
+    monkeypatch.setattr(sibling, "_send", other)
     return other
 
 
@@ -173,20 +173,12 @@ def test_an_app_nobody_declared_is_a_404(nursery, signed_in):
 
 
 # --------------------------------------------------------------------------- #
-# When the other app does not answer as it should
+# When the other app does not answer as it should: every way is in test_sibling.py
 # --------------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("answer, says", [
     (OSError("no route to host"), f"Could not reach Nursery at {ADDRESS}."),
     ((401, b'{"detail":"no"}'), "Nursery doesn't accept that key."),
-    ((302, b""), f"{ADDRESS} answered with a redirect. Is it the right address for Nursery?"),
-    ((200, b"x" * (links.LIMIT_BYTES + 1)), "Nursery sent more than this app will read."),
-    ((200, b"<html>a page"), f"{ADDRESS} answered, but not the way Nursery does."),
-    ((200, b"[1, 2]"), f"{ADDRESS} answered, but not the way Nursery does."),
-    ((404, b'{"detail":"Not Found"}'), "Nursery doesn't offer /seedlings. It may need updating."),
-    ((404, b'{"detail":"this key does not reach that shop"}'),
-     "Nursery refused: this key does not reach that shop."),
-    ((500, b"oops"), "Nursery refused: error 500."),
     ((200, b'{"plants": []}'), "Nursery sent something this app couldn't read."),
 ])
 def test_what_went_wrong_is_said_and_the_last_figures_stay(
@@ -214,26 +206,9 @@ def test_a_list_of_the_wrong_shape_is_not_a_crash(nursery, signed_in):
     assert "not+the+way+Nursery+does" in connect(signed_in).headers["location"]
 
 
-def test_figures_arrive_as_decimals(nursery):
-    nursery.answers["/till"] = (200, b'{"takings": 0.1, "count": 3}')
-    one = links.Client(_sibling(), ADDRESS + "/", "k", 7)
-    assert one.get("till") == {"takings": Decimal("0.1"), "count": 3}
-    assert nursery.asked[0][0] == f"{ADDRESS}/api/v1/till?shop=7"
-
-
-def test_no_address_is_said_before_anything_is_sent():
-    with pytest.raises(links.LinkError, match="has no address yet"):
-        links.Client(_sibling(), None, "k")
-
-
-def _sibling():
-    return links.Sibling(key="nursery", name="Nursery", noun="shop", blurb="",
-                         fetch=lambda client: None, store=lambda *_: None)
-
-
-def test_a_redirect_is_never_followed():
-    """It would carry the key to an address nobody configured."""
-    assert links._NoRedirects().redirect_request(None, None, 302, "", {}, "http://x.test") is None
+def test_no_address_is_said_before_anything_is_sent(shell):
+    with pytest.raises(links.LinkError, match="has no address yet. It is set in Admin"):
+        links.client(shell, shell.siblings["nursery"], "k")
 
 
 # --------------------------------------------------------------------------- #
@@ -257,7 +232,7 @@ def test_one_that_fails_does_not_stop_the_rest(nursery, signed_in, sign_in, peop
                                                monkeypatch):
     connect(signed_in)
     connect(sign_in(people.stranger), "nur_other")
-    monkeypatch.setattr(links, "_send", lambda request: (
+    monkeypatch.setattr(sibling, "_send", lambda request: (
         (401, b"") if request.get_header("Authorization") == "Bearer nur_key"
         else nursery(request)))
     assert links.sync_all(shell) == {"worked": 1, "failed": 1}
@@ -280,10 +255,8 @@ def test_a_link_cut_while_waiting_stores_nothing(nursery, signed_in, session_fac
             db.commit()
         return [{"name": "too late"}]
 
-    sibling = shell.siblings["nursery"]
-    monkeypatch.setitem(shell.siblings, "nursery", links.Sibling(
-        key=sibling.key, name=sibling.name, noun=sibling.noun, blurb="", fetch=cut,
-        store=sibling.store))
+    monkeypatch.setitem(shell.siblings, "nursery",
+                        replace(shell.siblings["nursery"], fetch=cut))
     assert links.sync(shell, people.tenant, "nursery") == "Nursery isn't connected."
     assert grown(session_factory) == ["tomato"]
 

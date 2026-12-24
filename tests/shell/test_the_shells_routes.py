@@ -16,8 +16,8 @@ import pytest
 from demo.main import shell
 from sqlalchemy import delete, select
 
-from appcore import Base
-from appcore.shell import auth, configfile, invites, links, theming
+from appcore import Base, sibling
+from appcore.shell import auth, configfile, invites, theming
 from appcore.shell.tables import t
 from appcore.shell.testing import (
     HTML,
@@ -215,7 +215,7 @@ def nursery(monkeypatch):
     """The app next door, answering."""
     monkeypatch.setattr(shell.settings.links, "nursery", "http://nursery.example.test:8000")
     shops = {"shops": [{"id": 7, "name": "Greenhouse", "access": "read"}], "seedlings": []}
-    monkeypatch.setattr(links, "_send", lambda request: (200, json.dumps(shops).encode()))
+    monkeypatch.setattr(sibling, "_send", lambda request: (200, json.dumps(shops).encode()))
 
 
 @pytest.fixture(autouse=True)

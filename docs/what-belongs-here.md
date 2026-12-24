@@ -70,7 +70,8 @@ next section.
 | `migrate` | Runs Alembic to head. Knows nothing about the migrations themselves |
 | `app` | FastAPI factory: templates, static files, health endpoints |
 | `oidc` | The protocol, and nothing beyond it |
-| `testing` | A provider that really signs, for testing federation |
+| `sibling` | How any application here is asked. What to ask for, and what the answer means, are the caller's |
+| `testing` | What stands in for a provider, and for the other applications |
 | `au` | Published figures, the same for whoever asks. What an application makes of them is its own |
 | `shell` | The exception: see below |
 

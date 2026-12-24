@@ -27,7 +27,8 @@ app = create_app(settings)
 | `migrate` | Runs Alembic to head at startup, so a fresh volume builds itself |
 | `app` | The FastAPI factory: templates, static files, health endpoints |
 | `oidc` | Sign-in delegated to an identity provider, as a relying party |
-| `testing` | A provider that really signs, for testing federation |
+| `sibling` | Asking another application in the suite for its figures, with a key made there |
+| `testing` | A provider that really signs, for testing federation, and a stand-in for the other applications |
 | `au` | The Australian financial year, and what tax a resident pays on an income |
 | `shell` | An extra: a whole application with nothing in it. Accounts, tenancy, settings, a setup wizard and the look they share. [How to build on it](docs/shell.md) |
 
@@ -44,8 +45,9 @@ before proposing an addition.
 
 **Nothing outbound happens unless it is configured.** `oidc` performs no
 discovery on import and keeps no background refresh: the first request to a
-provider is made when somebody presses the sign-in button. An installation that
-leaves it off makes no requests at all.
+provider is made when somebody presses the sign-in button. `sibling` asks the
+address it is handed, when it is called, and nowhere a redirect would send it. An
+installation that leaves both off makes no requests at all.
 
 **It names no application's configuration keys.** An error saying "set
 `auth.oidc.client_secret`" is wrong the moment a different application calls
