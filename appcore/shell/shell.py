@@ -126,6 +126,7 @@ class Shell:
         nav=(),                         # navigation.NavItem, in order
         docs_url: str = "",
         key_prefix: str = "",           # what its API keys start with
+        chart_colours: int = 0,         # how many its charts use, and so may be changed
         options=(),                     # its own configfile.Option rows
         features=(),                    # features.Feature
         siblings=(),                    # links.Sibling: the apps it reads from
@@ -143,6 +144,7 @@ class Shell:
         self.nav = tuple(nav)
         self.docs_url = docs_url
         self.key_prefix = key_prefix or key[:3]
+        self.chart_colours = chart_colours
         self.features = Features(features, settings)
         self.siblings = {one.key: one for one in siblings}
         self.polled = frozenset(polled)

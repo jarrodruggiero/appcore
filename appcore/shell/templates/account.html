@@ -93,11 +93,11 @@
 
 <section class="narrow">
   <h2>Theme colours</h2>
-  {# Six colours, not every token. The ones here carry MEANING — the accent,
-     the two directions money can go, the three chart series — so a poor choice
-     makes something ugly and never unusable. Surfaces, lines and ink stay with
-     the theme, which is what stops somebody setting their text to the colour of
-     their background and then asking why the app is broken. #}
+  {# A few colours, not every token. The ones here carry MEANING — the accent,
+     the two directions money can go, the chart series this app draws — so a poor
+     choice makes something ugly and never unusable. Surfaces, lines and ink stay
+     with the theme, which is what stops somebody setting their text to the colour
+     of their background and then asking why the app is broken. #}
   <form class="panel" method="post" action="/profile/colors">
     <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
     {# A tab per mode, both in this one form, so either can be changed without

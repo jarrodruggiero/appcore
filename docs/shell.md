@@ -125,7 +125,8 @@ Chart("nest", labels=years, series=(
 
 The colours are the theme's. Two of them, because the second and third measure
 the same to somebody who is red-green colour blind: a third series is told apart
-by its shape, `band`, `missing` or `dashed`.
+by its shape, `band`, `missing` or `dashed`. `chart_colours` on the shell says how many
+the application uses, and a person is offered that many to change.
 
 ## Reading from another application
 

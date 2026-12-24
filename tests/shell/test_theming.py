@@ -153,6 +153,14 @@ def test_each_built_in_colour_meets_its_floor_on_its_own_card():
         "accent": 4.5, "up": 4.5, "down": 4.5, "viz-1": 3.0, "viz-2": 3.0, "viz-3": 3.0}
 
 
+def test_an_app_offers_only_the_chart_colours_it_uses():
+    """A box that changes nothing looks broken, and an app may have no charts."""
+    assert [one.token for one in theming.offered(0)] == ["accent", "up", "down"]
+    assert [one.token for one in theming.offered(2)] == [
+        "accent", "up", "down", "viz-1", "viz-2"]
+    assert theming.offered(3) == theming.SWATCHES
+
+
 def test_a_colour_too_close_to_the_card_behind_it_is_flagged():
     """Advice, not a veto — but silence would be worse than either."""
     warnings = theming.warnings({"dark": {"accent": "#1b2030"}})   # the dark panel itself
@@ -250,8 +258,9 @@ def test_the_account_page_offers_every_colour_in_each_mode(client, session_facto
 
     page = client.get("/profile", headers=HTML).text
 
+    assert "Chart series 2" in page and "Chart series 3" not in page
     for mode in theming.MODES:
-        for swatch in theming.SWATCHES:
+        for swatch in theming.offered(2):
             assert f'name="{mode}-{swatch.token}"' in page, f"{mode} {swatch.token} has no field"
             assert f'placeholder="{theming.DEFAULTS[mode][swatch.token]}"' in page
             # Heard without the tab, so each names its mode: "a dark colour"

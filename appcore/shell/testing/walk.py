@@ -280,6 +280,10 @@ class Walk:
                 world = self.world(route, shell, people, session_factory, sign_in, role)
                 answer = self.send(world, route, values)
                 _printed_well(answer, route.path)
+                drawn = max(map(int, re.findall(r'"colour": (\d)', answer.text)), default=0)
+                assert drawn <= shell.chart_colours, (
+                    f"{route.path}: a chart in colour {drawn}, and {shell.chart_colours} "
+                    "offered under Theme colours: `Shell(chart_colours=…)`")
                 if role == "owner" and route.path not in self.refuses:
                     assert answer.status_code < 400, answer.text[:400]
             path = re.sub(r"\{(\w+)(:\w+)?\}", lambda m: str(values[m[1]]), route.path)
