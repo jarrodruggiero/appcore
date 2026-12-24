@@ -11,6 +11,7 @@ import json
 import re
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 from demo.main import shell
 from sqlalchemy import delete, select
@@ -91,8 +92,10 @@ class Shells(Walk):
         return {} if tenant_id is None else super().furnished(session_factory, tenant_id)
 
     def changed(self, one, value):
-        """A password is typed twice, and two that differ meet that first."""
-        return {one.name: value, **({"confirm": value} if one.name == "password" else {})}
+        """A password is typed twice, and two that differ meet that first. A path is
+        only read for the kind of database that has one."""
+        return {one.name: value, **{"password": {"confirm": value},
+                                    "path": {"kind": "sqlite"}}.get(one.name, {})}
 
 
 def furnish(db, tenant_id):
@@ -138,19 +141,26 @@ WALK = Shells(
         "timezone": "Australia/Sydney", "trusted_proxies": "", "external_url": "",
         "want_2fa": None, "is_admin": None, "delete_tenant": None, "error": None,
         "after": "0", "next": "", "api_key": "nur_key", "remote_id": "7", "feature": "compost",
+        "climate": "temperate", "link-nursery": "http://nursery.example.test:8000",
+        "kind": "postgres", "host": "db.example.test", "port": "5432", "user": "garden",
         "/login email": "owner@example.test", "/login password": PASSWORD,
         "/login/recover email": "owner@example.test",
-        "/profile/2fa/disable password": PASSWORD,
+        "/profile/2fa/disable password": PASSWORD, "/profile/recovery password": PASSWORD,
         **{name: "#336699" for name in COLOURS},
         # One at a time: a settings form holding only one is still a form.
         **{f"/admin/settings {name}": None for name in SETTINGS},
     },
     by_hand={
-        "/profile/passkeys": [Field("name", "form")],
+        "/profile/passkeys": [Field(name, "form") for name in ("name", "credential", "token")],
         "/profile/appearance": [Field("nav_show", "form"), Field("default_tenant", "form")],
         "/profile/colors": [Field(name, "form") for name in COLOURS],
         "/admin/settings": [Field(name, "form") for name in SETTINGS],
         "/setup/features": [Field("feature", "form")],
+        "/setup/environment": [Field("link-nursery", "form")],
+        **{path: [Field(name, "form") for name in (
+            "kind", "path", "host", "port", "name", "user", "password")]
+           for path in ("/setup/database", "/setup/database/test")},
+        "/login/passkey": [Field("credential", "form"), Field("token", "form")],
     },
     viewer_may={
         **{path: SIGNING_IN for path in SIGNED_OUT if path != "/invite/{token}"
@@ -206,6 +216,23 @@ def nursery(monkeypatch):
     monkeypatch.setattr(shell.settings.links, "nursery", "http://nursery.example.test:8000")
     shops = {"shops": [{"id": 7, "name": "Greenhouse", "access": "read"}], "seedlings": []}
     monkeypatch.setattr(links, "_send", lambda request: (200, json.dumps(shops).encode()))
+
+
+@pytest.fixture(autouse=True)
+def databases(monkeypatch, tmp_path):
+    """The wizard tries the database it is given. A file it makes is in this test's
+    own folder, and only the suite's own server is really asked: libpq looks a name
+    up in C, where no stub of Python's reaches."""
+    real, own = psycopg.connect, shell.settings.database.host
+
+    def connect(*args, **kwargs):
+        if kwargs.get("host") == own:
+            return real(*args, **kwargs)
+        raise psycopg.OperationalError("failed to resolve host")
+
+    monkeypatch.setattr(psycopg, "connect", connect)
+    monkeypatch.setattr(shell.db, "connect", lambda chosen: None)
+    monkeypatch.chdir(tmp_path)
 
 
 test_every_page_opens = WALK.pages()
