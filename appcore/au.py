@@ -179,8 +179,9 @@ def working_offset(earned: Decimal, fy: int) -> Decimal:
 def minimum_tax(gains: Decimal, taxable: Decimal, fy: int) -> Decimal:
     """What is added when income tax takes less than 30% of the gains made since
     `INDEXED_FROM` (ITAA 1997, s 119-10). `gains` is what is left of them after losses
-    and gifts, and is in `taxable`. Nobody paid income support in the year owes it, and
-    that is the caller's to know (s 119-15)."""
+    and gifts, and is in `taxable`. It is part of the tax that offsets then come off
+    (s 4-25). Nobody paid income support in the year owes it, and that is the caller's
+    to know (s 119-15)."""
     if fy < fy_of(INDEXED_FROM):
         return Decimal(0)
     added = income_tax(taxable, fy) - income_tax(taxable - gains, fy)

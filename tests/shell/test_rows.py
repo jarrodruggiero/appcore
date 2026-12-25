@@ -218,6 +218,25 @@ def test_a_list_with_no_such_file_has_no_address_for_one():
     assert addresses(type("Plain", (Harvests,), {"fills_from": None})) == []
 
 
+def test_a_form_can_carry_a_file(signed_in, kept, monkeypatch):
+    """One that doesn't say so sends a file's name, nothing in it, and no complaint."""
+    page = signed_in.get("/").text
+    for where in (page, signed_in.get("/harvests/new").text):
+        [form] = re.findall(r'<form [^>]*action="/harvests">', where)
+        assert 'enctype="multipart/form-data"' in form
+    came, add = [], Harvests.add
+
+    def with_a_photo(self, db, form, given):
+        came.append((form["file"].filename, form["file"].file.read()))
+        return add(self, db, form, given)
+
+    monkeypatch.setattr(Harvests, "add", with_a_photo)
+    typed = {**as_sent(page, "/harvests"), "what": "Peas", "kilos": "2.5"}
+    answer = signed_in.post("/harvests", data=typed, files={"file": ("peas.jpg", b"a photo")})
+    assert (answer.status_code, came) == (303, [("peas.jpg", b"a photo")])
+    assert kept() == [("Peas", dt.date(2026, 7, 1), Decimal("2.50"))]
+
+
 def test_the_tiles_say_which_way_without_relying_on_colour(signed_in, one):
     page = signed_in.get("/")
     assert '<div class="tile up">' in page.text

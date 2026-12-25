@@ -87,7 +87,8 @@ rows.keep(shell, BEDS := Beds())
 `typed` reads what somebody typed, or says why not in words that name the field.
 A list too long for one page says which of them a row is on, with `where`, and
 every way back goes there. `nav_query="?fy=2026"` on a page keeps the navigation in
-the year being looked at.
+the year being looked at. The form can have a file in it: `form.getlist("photo")`, in
+`add` and `change`.
 
 A form can be filled in from a file somebody has already. The list names what reads
 one and says which boxes it fills, and its template includes `_fill_from.html` beside

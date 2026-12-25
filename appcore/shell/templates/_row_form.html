@@ -1,6 +1,7 @@
 {# One row's form, in a dialog or on its own page: rows.py. The app's template is
-   the fields; the token, the buttons and what a repeated press does are here. #}
-<form class="panel narrow" method="post" autocomplete="off"
+   the fields; the token, the buttons and what a repeated press does are here. It can
+   carry a file, because a form that doesn't say so sends the name and nothing in it. #}
+<form class="panel narrow" method="post" enctype="multipart/form-data" autocomplete="off"
       action="{{ rows.path }}{% if row %}/{{ row.id }}{% endif %}">
   <input type="hidden" name="_csrf" value="{{ auth.session.csrf_token }}">
   {% if not row %}<input type="hidden" name="submission" value="{{ submission_id() }}">{% endif %}
