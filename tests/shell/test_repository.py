@@ -7,6 +7,8 @@ rule is shown the thing it refuses.
 from __future__ import annotations
 
 import datetime as dt
+import re
+import shutil
 import subprocess
 import sys
 from dataclasses import replace
@@ -102,7 +104,8 @@ COPY --chown=1000:1000 tests ./tests
 COPY config.yaml ./config.yaml
 COPY deploy ./deploy
 COPY docs ./docs
-COPY README.md SECURITY.md mkdocs.yml Dockerfile .dockerignore .gitattributes ./
+COPY README.md SECURITY.md LICENSE mkdocs.yml ./
+COPY Dockerfile .dockerignore .gitattributes ./
 COPY .github ./.github
 FROM base AS runtime
 USER 1000:1000
@@ -116,7 +119,7 @@ def root(tmp_path, app_shell) -> Path:
     """A repository like an app's, with nothing wrong in it."""
     for name, text in {
         "pyproject.toml": PYPROJECT, "Dockerfile": DOCKERFILE, "alembic.ini": "[alembic]\n",
-        "README.md": "# Demo\n",
+        "README.md": "# Demo\n\nAGPL-3.0. See [LICENSE](LICENSE).\n",
         "deploy/compose/docker-compose.yml": "services: {app: {ports: ['8009:8000']}}\n",
         "docs/index.md": "![Demo](assets/mark.png#only-light)\n\n"
                          "[Set it up](getting-started/setup.md#afterwards).\n",
@@ -135,9 +138,27 @@ def root(tmp_path, app_shell) -> Path:
     return tmp_path
 
 
+@pytest.fixture
+def image(root, tmp_path_factory, monkeypatch) -> Path:
+    """The same repository as its `test` stage has it: what the Dockerfile copies,
+    by the names it gives them, beside a virtualenv and with no git to ask."""
+    there = tmp_path_factory.mktemp("image")
+    for line in re.findall(r"(?m)^COPY (?!--from)(?:--chown=\S+ )?(.+)$", DOCKERFILE):
+        *sources, to = line.split()
+        for source in sources:
+            copy = shutil.copytree if (root / source).is_dir() else shutil.copy
+            copy(root / source, there / to / source if to.endswith("/") else there / to)
+    (there / ".venv/lib").mkdir(parents=True)
+    (there / ".venv/lib/theirs.py").write_bytes(b"x = 1\r\n")
+    monkeypatch.setenv("PATH", str(there / "bin"))
+    return there
+
+
+@pytest.mark.parametrize("where", ["root", "image"])
 @pytest.mark.parametrize("rule", RULES)
-def test_a_repository_built_by_the_scaffold_passes_every_rule(rule, root, app_shell):
-    globals()[rule](Guarded(app_shell, root=root))
+def test_a_repository_built_by_the_scaffold_passes_every_rule(rule, where, request, app_shell):
+    """On a laptop, and in its own image, where CI runs them a second time."""
+    globals()[rule](Guarded(app_shell, root=request.getfixturevalue(where)))
 
 
 def test_all_the_rules_are_tried():
@@ -328,6 +349,9 @@ def test_a_folder_the_test_image_does_not_have_is_named(root):
     assert left_out_of_the_test_image(DOCKERFILE, tracked(root)) == ["tools"]
     assert left_out_of_the_test_image(
         DOCKERFILE.replace("COPY .github ./.github\n", ""), tracked(root)) == [".github", "tools"]
+    # The README links to it, and the links are checked there too.
+    assert left_out_of_the_test_image(
+        DOCKERFILE.replace(" LICENSE", ""), tracked(root)) == ["LICENSE", "tools"]
 
 
 def test_what_git_ignores_is_not_the_repositorys(root):
