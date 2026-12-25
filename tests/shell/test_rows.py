@@ -237,6 +237,25 @@ def test_a_form_can_carry_a_file(signed_in, kept, monkeypatch):
     assert kept() == [("Peas", dt.date(2026, 7, 1), Decimal("2.50"))]
 
 
+def test_a_nul_is_refused_in_a_form_that_can_carry_a_file(signed_in, one, kept):
+    """The edge lets one of those through, because a file is bytes. Stored, SQLite keeps
+    a NUL and Postgres answers with a fault."""
+    before = kept()
+    for address in ("/harvests", f"/harvests/{one}"):
+        page = signed_in.get("/" if address == "/harvests" else address).text
+        typed = {**as_sent(page, address), "what": "Pe\x00as", "kilos": "2.5"}
+        beside = {name: (None, text) for name, text in typed.items()}
+        for sent in (beside, {**beside, "file": ("peas.jpg", b"a photo")}):
+            answer = signed_in.post(address, files=sent)
+            assert (answer.status_code, kept()) == (400, before)
+            assert "contain a NUL character." in answer.text
+        # And back to a form that says what it was, for the one that fills it in.
+        answer = signed_in.post(f"{address}/fill", data=typed,
+                                files={"file": ("page.txt", b"Beans 3")})
+        assert (answer.status_code, kept()) == (400, before)
+        assert "contain a NUL character." in answer.text
+
+
 def test_the_tiles_say_which_way_without_relying_on_colour(signed_in, one):
     page = signed_in.get("/")
     assert '<div class="tile up">' in page.text

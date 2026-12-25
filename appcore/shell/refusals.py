@@ -6,6 +6,7 @@ same rules, by calling what the shell does:
     app.middleware("http")(refusals.refuse_nul)
     app.middleware("http")(refusals.headers)    # last, which is outermost
     refusals.pages(app, page)                   # page(request, status, message, headers)
+    form = await refusals.read_form(request)    # in a route whose form can carry a file
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from starlette.datastructures import FormData
 from starlette.exceptions import HTTPException
 
 # On every response. Nothing loads from a CDN, so every CSP source is `'self'`.
@@ -34,6 +36,7 @@ HEADERS = {
         "connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'",
 }
 
+NUL = "Text can't contain a NUL character."
 _HEADINGS = {403: "Not allowed", 404: "Not found", 410: "Switched off"}
 # A refusal that says no more than its status line gets a sentence instead.
 _SAID_PLAINLY = {404: "There's nothing at this address.",
@@ -65,8 +68,9 @@ async def refuse_nul(request: Request, call_next) -> Response:
     something up, so wherever one reached a query it was a 500. One check here
     rather than one per field — stocktake decisions.md #133.
 
-    An upload is let through, because a file is bytes. Only a form or JSON body is
-    read, and Starlette hands the route the same body afterwards.
+    A form that can carry a file is let through, because a file is bytes: `read_form`
+    looks at the rest of it. Only the other kind and JSON are read here, and Starlette
+    hands the route the same body afterwards.
     """
     kind = request.headers.get("content-type", "")
     typed = kind.startswith(("application/x-www-form-urlencoded", "application/json"))
@@ -74,8 +78,18 @@ async def refuse_nul(request: Request, call_next) -> Response:
     # Encoded as %00 in an address or a form, \u0000 in JSON, or sent raw.
     if ("\x00" in request.url.path or b"%00" in request.scope.get("query_string", b"")
             or any(nul in body for nul in (b"\x00", b"%00", b"\\u0000"))):
-        return PlainTextResponse("Text can't contain a NUL character.", status_code=400)
+        return PlainTextResponse(NUL, status_code=400)
     return await call_next(request)
+
+
+async def read_form(request: Request) -> FormData:
+    """A form that can carry a file, with what was typed beside one, and what the file
+    is called, held to the same rule."""
+    form = await request.form()
+    if any("\x00" in (sent if isinstance(sent, str) else sent.filename or "")
+           for _name, sent in form.multi_items()):
+        raise HTTPException(400, NUL)
+    return form
 
 
 async def headers(request: Request, call_next) -> Response:
