@@ -1,0 +1,13 @@
+apiVersion: v2
+name: [[ key ]]
+description: "[[ about ]]"
+type: application
+# The release packages this chart with its tag as both the chart's version and the
+# appVersion, which picks the image it runs. Neither is kept here: a number kept by
+# hand is one a release forgets.
+version: 0.0.0
+home: [[ repo ]]
+icon: [[ raw ]]/app/static/icon.png
+sources:
+  - [[ repo ]]
+keywords: [self-hosted, australia, [[ key ]]]

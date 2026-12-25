@@ -33,6 +33,7 @@ def test_a_label_stands_for_itself_unless_there_is_more_to_say():
     {"series": (Series("Short", [1, 2]),)},
     {"series": (Series("Half a band", [1] * 12, form="band"),)},
     {"series": (Series("Pie", [1] * 12, form="pie"),)},
+    {"series": (Series("A fourth", [1] * 12, colour=4),)},
     {"unit": "furlongs"},
 ])
 def test_a_chart_that_does_not_fit_together_is_refused(wrong):

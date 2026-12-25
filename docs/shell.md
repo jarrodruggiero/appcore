@@ -89,6 +89,20 @@ A list too long for one page says which of them a row is on, with `where`, and
 every way back goes there. `nav_query="?fy=2026"` on a page keeps the navigation in
 the year being looked at.
 
+A form can be filled in from a file somebody has already. The list names what reads
+one and says which boxes it fills, and its template includes `_fill_from.html` beside
+them:
+
+```python
+    fills_from = paycalculator                    # appcore's, or a module like it
+
+    def fill(self, pay, given):
+        return {"salary": typed.shown(pay.salary)}
+```
+
+Choosing the file is enough. It saves nothing: the form comes back with those boxes
+filled in and the rest as they were typed, for somebody to check.
+
 ## Tiles, tables and downloads
 
 `{% from "_tiles.html" import tiles %}` draws a row of `Tile(label, big, sub)`.
@@ -123,10 +137,10 @@ Chart("nest", labels=years, series=(
 {% block scripts %}{{ chart_scripts() }}{% endblock %}
 ```
 
-The colours are the theme's. Two of them, because the second and third measure
-the same to somebody who is red-green colour blind: a third series is told apart
-by its shape, `band`, `missing` or `dashed`. `chart_colours` on the shell says how many
-the application uses, and a person is offered that many to change.
+The colours are the theme's three, and a test measures how far apart every two are to
+each kind of colour vision. A person can change them, so two series are told apart by
+shape as well: `band`, `missing` or `dashed`. `chart_colours` on the shell says how many
+the application uses, and that many are offered.
 
 ## Reading from another application
 
@@ -140,17 +154,16 @@ Settings: the linking page and the guide both send people there.
 `connect_offer(auth)` is what a button on an empty page says, naming whichever
 aren't connected yet, and nothing when there is none or for somebody who can't.
 
-The request itself is `appcore.sibling`, which an application with accounts and
-pages of its own can use without the shell.
-
 In a test, `others` stands in for them. Give it what the real one answers, copied
 from it once rather than written from memory.
 
 ## The repository
 
 Much of a repository is the same for every application: its workflows, the guides
-to invitations and single sign-on, how it is deployed and configured, the security
-policy, the icon. One command writes them, and a check says when they are stale:
+to invitations and single sign-on, how it is configured, the security policy, the
+icon, and everything it is deployed with: a Helm chart, a Kubernetes manifest,
+templates for Unraid and CasaOS, alert rules. One command writes them, and a check
+says when they are stale:
 
 ```sh
 python -m appcore.shell.scaffold app.main:shell --pictures
@@ -163,10 +176,21 @@ the application's own, because Dependabot moves its digests, and is held to the
 rules in `testing.repository` instead. [`app-ci.md`](app-ci.md) is about the
 workflows.
 
+## Without the shell
+
+An application with accounts and pages of its own can still use some of what is here:
+
+- `appcore.sibling` asks another application for its figures;
+- `shell.refusals` has the headers on every response, and turns every refusal and
+  fault into a page drawn by the application;
+- `scaffold.deployment` writes the chart, the manifest and the rest, from what the
+  application says of itself in a `scaffold.Deployed`, and the functions in
+  `testing.deployment` hold them to it.
+
 ## Testing
 
 `appcore[testing]` brings the fixtures, what reads a page (`said`, `alert`,
-`as_sent`), and four modules of checks:
+`as_sent`), and five modules of checks:
 
 - `shell.testing.guards` reads the repository and the running application: the pin,
   the images, the settings and where they are documented, tables nobody scoped,
@@ -174,6 +198,9 @@ workflows.
 - `shell.testing.repository` reads the image, the workflows and the docs: how the
   image is built, what the workflows may do, links that go nowhere, shared files
   that are out of date.
+- `shell.testing.deployment` reads what it is deployed with: that the chart and the
+  manifest would run it with settings it accepts, and that every alert watches
+  something the application publishes. Helm renders the chart, where there is one.
 - `shell.testing.walk` visits every route, as an owner, a member, a viewer and
   nobody: that pages open, that a viewer changes nothing and is offered nothing
   they would be refused, that nothing is written without the token, that no input
@@ -184,6 +211,7 @@ workflows.
 
 ```python
 # tests/test_guards.py: the whole of it, for an application with nothing to excuse
+from appcore.shell.testing.deployment import *  # noqa: F403
 from appcore.shell.testing.guards import *      # noqa: F403
 from appcore.shell.testing.repository import *  # noqa: F403
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 _CENT = Decimal("0.01")
 
@@ -43,6 +43,12 @@ def over_a_year(bought: dt.date, sold: dt.date) -> bool:
     except ValueError:          # 29 February
         year_on = bought.replace(year=bought.year + 1, day=28)
     return sold > year_on
+
+
+# A gain made since this day is indexed and not discounted, and one held through the day
+# before is split at what it was worth then: Treasury Laws Amendment (Tax Reform No. 1)
+# Act 2026, Schedule 1.
+INDEXED_FROM = dt.date(2027, 7, 1)
 
 
 # --- what is published for a year ------------------------------------------- #
@@ -85,6 +91,7 @@ RATES: dict[int, Rates] = {
     2028: Rates(_brackets("0.14"), None),
 }
 
+_LEAST_ON_GAINS = Decimal("0.30")
 LEVY_RATE = Decimal("0.02")
 _PHASE_IN = Decimal("0.10")
 
@@ -92,6 +99,12 @@ _PHASE_IN = Decimal("0.10")
 # Act 1997, section 61-115. (income over, offset at that point, lost per dollar).
 _LITO = ((66_667, Decimal(0), Decimal(0)), (45_000, Decimal(325), Decimal("0.015")),
          (37_500, Decimal(700), Decimal("0.05")), (0, Decimal(700), Decimal(0)))
+
+# The seniors and pensioners tax offset, from the ATO's page of that name: the most, and
+# the income it starts to go at. One person, then each of a couple.
+_SENIORS = {2025: ((2_230, 34_919), (1_602, 30_994)), 2026: ((2_230, 34_919), (1_602, 30_994)),
+            2027: ((2_230, 36_034), (1_602, 31_847))}
+_SENIORS_LOST = Decimal("0.125")    # for each dollar over
 
 
 def published(fy: int) -> bool:
@@ -105,6 +118,11 @@ def levy_year(fy: int) -> int:
     set before it. An application that uses an earlier year's should say so."""
     return max((year for year, rates in RATES.items() if rates.levy and year <= fy),
                default=min(RATES))
+
+
+def seniors_year(fy: int) -> int:
+    """The same for the seniors offset."""
+    return max((year for year in _SENIORS if year <= fy), default=min(_SENIORS))
 
 
 # --- tax on an income ------------------------------------------------------- #
@@ -136,6 +154,37 @@ def low_income_offset(taxable: Decimal) -> Decimal:
     taxable = whole_dollars(max(taxable, Decimal(0)))
     over, offset, lost = next(row for row in _LITO if taxable >= row[0])
     return (offset - (taxable - over) * lost).quantize(_CENT, ROUND_HALF_UP)
+
+
+def seniors_offset(taxable: Decimal, fy: int, *, spouse: Decimal | None = None) -> Decimal:
+    """For somebody old enough for the Age Pension. For one of a couple the two incomes
+    together decide whether there is any, and their own decides how much. What one cannot
+    use can go to the other, which this does not do. It isn't paid out either."""
+    most, over = _SENIORS[seniors_year(fy)][0 if spouse is None else 1]
+    if spouse is not None and taxable + spouse >= 2 * (over + most / _SENIORS_LOST):
+        return Decimal(0)
+    left = most - max(taxable - over, Decimal(0)) * _SENIORS_LOST
+    return max(left, Decimal(0)).quantize(Decimal(1), rounding=ROUND_CEILING)
+
+
+def working_offset(earned: Decimal, fy: int) -> Decimal:
+    """The Working Australians tax offset, from July 2027: $250, or the tax there would be
+    if what was earned were all they had. `earned` is from work, less what was claimed
+    against it. It isn't paid out either (ITAA 1997, Subdivision 61-E)."""
+    if fy < fy_of(INDEXED_FROM):
+        return Decimal(0)
+    return min(Decimal(250), income_tax(earned, fy))
+
+
+def minimum_tax(gains: Decimal, taxable: Decimal, fy: int) -> Decimal:
+    """What is added when income tax takes less than 30% of the gains made since
+    `INDEXED_FROM` (ITAA 1997, s 119-10). `gains` is what is left of them after losses
+    and gifts, and is in `taxable`. Nobody paid income support in the year owes it, and
+    that is the caller's to know (s 119-15)."""
+    if fy < fy_of(INDEXED_FROM):
+        return Decimal(0)
+    added = income_tax(taxable, fy) - income_tax(taxable - gains, fy)
+    return max(whole_dollars(gains * _LEAST_ON_GAINS - added), Decimal(0))
 
 
 def medicare_levy(taxable: Decimal, fy: int, *, spouse: Decimal | None = None,

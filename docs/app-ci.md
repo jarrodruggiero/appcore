@@ -6,8 +6,8 @@ one in each repository.
 
 | Here | Called by the application's | Does |
 | --- | --- | --- |
-| `app-ci.yml` | `ci.yml` | ruff, appcore's own suite at the pinned revision, the tests on every Python and on Postgres, the image with the suite inside it, every page in a browser, every route sent rubbish. On a push to main, publishes `dev` |
-| `app-release.yml` | `release.yml` | on a `v*` tag: test it again, push the image for amd64 and arm64, open a Release |
+| `app-ci.yml` | `ci.yml` | ruff, the Helm chart, appcore's own suite at the pinned revision, the tests on every Python and on Postgres, the image with the suite inside it, every page in a browser, every route sent rubbish. On a push to main, publishes `dev` |
+| `app-release.yml` | `release.yml` | on a `v*` tag: test it again, push the image for amd64 and arm64, publish the Helm chart, open a Release |
 | `app-docs.yml` | `docs.yml` | build `docs/`, and publish it to GitHub Pages |
 | `app-codeql.yml` | `codeql.yml` | code scanning |
 
@@ -83,8 +83,9 @@ A prerelease tag (`v1.0.0-rc1`) publishes its own version and leaves `latest`
 alone. So does building an older tag again.
 
 **The tag is the version, and nothing in the tree is.** The project reads its
-version from the tag, so a release needs no commit first, and there is no number
-to forget.
+version from the tag, and the chart is packaged with it, as its own version and as
+the image it runs. So a release needs no commit first, and there is no number to
+forget.
 
 ## Changing them
 

@@ -1,0 +1,13 @@
+{# Fills a list's form in from a file made somewhere else: rows.py. Goes inside the form,
+   beside what it fills. Choosing the file sends it (fill.js), and with no script to do
+   that there is a button. #}
+{% set source = rows.fills_from %}
+{% set fill_address = rows.path ~ ("/" ~ row.id if row else "") ~ "/fill" %}
+{% set fill_tip %}
+<p class="tipline">{{ source.HOW }} <a href="{{ source.SITE }}">Open {{ source.NAME }}</a></p>
+{% endset %}
+<label>Fill in from {{ source.NAME }}
+  {% with body = fill_tip, label = "Where to get the file" %}{% include "_tip.html" %}{% endwith %}
+  <input type="file" name="file" accept="{{ source.ACCEPT }}" data-fills="{{ fill_address }}"></label>
+<noscript><button type="submit" class="secondary" formaction="{{ fill_address }}"
+  formenctype="multipart/form-data" formnovalidate>Fill in</button></noscript>

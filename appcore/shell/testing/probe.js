@@ -44,8 +44,10 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
   /* A cell given `display: flex` stops filling its row: its content rides up and
-     the line under it breaks away from the others'. */
+     the line under it breaks away from the others'. A row that is no row any more,
+     stacked for a phone, has cells one under another. */
   document.querySelectorAll("td, th").forEach(function (cell) {
+    if (getComputedStyle(cell.parentElement).display !== "table-row") { return; }
     var row = cell.parentElement.getBoundingClientRect().height;
     var own = cell.getBoundingClientRect().height;
     if (own > 0 && cell.rowSpan === 1 && Math.abs(row - own) > 2) {
@@ -55,16 +57,20 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  /* What is in a shut <details> has a size and a place: `checkVisibility`. */
+  /* What is in a shut <details> has a size and a place: `checkVisibility`. So has what
+     `.visually-hidden` clips from view, for a screen reader or for Enter. */
   function shown(selector, within) {
     return Array.from((within || document).querySelectorAll(selector)).filter(function (el) {
-      return el.checkVisibility() && el.getBoundingClientRect().width > 0;
+      return el.checkVisibility() && el.getBoundingClientRect().width > 0 &&
+             getComputedStyle(el).clipPath !== "inset(50%)";
     });
   }
 
   /* A button right up against a card it isn't in looks like part of it, and two
-     cards with nothing between them look like one that went wrong. */
+     cards with nothing between them look like one that went wrong. A dialog lies
+     over the page, so nothing in it is beside anything there. */
   function touch(a, b) {
+    if (a.closest("dialog") !== b.closest("dialog")) { return false; }
     var one = a.getBoundingClientRect(), two = b.getBoundingClientRect();
     var beside = one.right <= two.left || one.left >= two.right;
     var apart = Math.max(one.top - two.bottom, two.top - one.bottom);
@@ -83,21 +89,26 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  /* A label in two halves: a badge over two lines, or a word on a button too
-     narrow for it. At a hyphen it may. */
+  /* A label in two halves: a badge over two lines, a word on a button too narrow for
+     it, or one in a table whose column was squeezed. At a hyphen it may break, and in a
+     table so may what is long or no word: a path, an address. */
   shown(".badge").forEach(function (el) {
     if (el.getClientRects().length > 1) { report.broken.push(el.textContent.trim()); }
   });
-  shown("button, a.button").forEach(function (el) {
+  function words(el, which) {
     var texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (var text = texts.nextNode(); text; text = texts.nextNode()) {
-      for (var word of text.data.matchAll(/[^\s-]+/g)) {
+      for (var word of text.data.matchAll(which)) {
         var letters = document.createRange();
         letters.setStart(text, word.index);
         letters.setEnd(text, word.index + word[0].length);
         if (letters.getClientRects().length > 1) { report.broken.push(word[0]); }
       }
     }
+  }
+  shown("button, a.button").forEach(function (el) { words(el, /[^\s-]+/g); });
+  shown(".tablewrap th, .tablewrap td").forEach(function (el) {
+    words(el, /(?<!\S)\(?\p{L}{2,12}[).,:]*(?!\S)/gu);
   });
 
   /* What a scroller hides. A wide table may scroll on a phone, but a desk has the

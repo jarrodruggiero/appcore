@@ -2,6 +2,7 @@
   <label>What <input name="what" maxlength="40" value="{{ boxes.what }}" list="beds" required></label>
   <label>Picked <input type="date" name="picked" value="{{ boxes.picked }}" required></label>
 </div>
+{% include "_fill_from.html" %}
 <label>Kilos <span class="sub">optional</span>
   <input name="kilos" inputmode="decimal" value="{{ boxes.kilos }}"></label>
 <datalist id="beds">{% for one in suggested or [] %}<option value="{{ one }}">{% endfor %}</datalist>

@@ -1,0 +1,40 @@
+{{- if .Values.ingress.enabled }}
+{{- /*
+  Refused rather than warned about. Whoever turns an ingress on believes TLS is looking
+  after the session cookie, and without this it crosses the network in clear.
+*/ -}}
+[% if cookie_secure %]
+{{- if not .Values.auth.cookieSecure }}
+{{- fail "ingress.enabled needs auth.cookieSecure=true, and auth.trustedProxies set to your ingress controller's pod CIDR. To serve plain HTTP on purpose, reach the Service directly." }}
+{{- end }}
+[% else %]
+{{- if not .Values.auth.trustedProxies }}
+{{- fail "ingress.enabled needs auth.trustedProxies set to your ingress controller's pod CIDR, or the app can't tell the connection is encrypted. To serve plain HTTP on purpose, reach the Service directly." }}
+{{- end }}
+[% endif %]
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "[[ key ]].fullname" . }}
+  labels: {{- include "[[ key ]].labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "[[ key ]].fullname" . }}
+                port: {number: {{ .Values.service.port }}}
+{{- end }}

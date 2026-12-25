@@ -1,0 +1,9 @@
+# Alert rules for [[ app ]]. README.md here says what each one needs.
+#
+# Plain Prometheus: name this file under `rule_files:` in prometheus.yml. For the
+# Prometheus Operator use prometheusrule.yaml, which holds the same rules.
+#
+# The numbers are cautious on purpose. An alert that cries wolf gets muted, and a muted
+# alert is worse than none.
+groups:
+[[ groups ]]

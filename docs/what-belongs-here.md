@@ -73,6 +73,7 @@ next section.
 | `sibling` | How any application here is asked. What to ask for, and what the answer means, are the caller's |
 | `testing` | What stands in for a provider, and for the other applications |
 | `au` | Published figures, the same for whoever asks. What an application makes of them is its own |
+| `paycalculator` | What a file from paycalculator.com.au says. Which boxes it fills in is the caller's |
 | `shell` | The exception: see below |
 
 ## The shell

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import secrets
 import urllib.error
@@ -39,7 +40,7 @@ from typing import Any
 # An IdP that has gone away must not hold a web worker open.
 TIMEOUT_SECONDS = 10
 USER_AGENT = "appcore"
-
+_UNREADABLE = "The identity provider's address answered, but not the way a provider does."
 
 # The one member a back-channel logout token's `events` claim must carry.
 # Checking it is what stops an ID TOKEN being accepted as an instruction to log
@@ -126,10 +127,10 @@ def _fetch(url: str, data: dict[str, str] | None = None,
     if auth is not None:
         token = base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()
         headers["Authorization"] = f"Basic {token}"
-    request = urllib.request.Request(url, data=body, headers=headers)
     try:
+        request = urllib.request.Request(url, data=body, headers=headers)
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            return json.loads(response.read().decode())
+            body = response.read()
     except urllib.error.HTTPError as exc:
         # The body carries the provider's own `error_description`, which says
         # far more than "HTTP 400" — a wrong client secret reads as exactly
@@ -140,8 +141,18 @@ def _fetch(url: str, data: dict[str, str] | None = None,
         except Exception:  # noqa: BLE001 - the body may be anything at all
             pass
         raise OidcError(f"The identity provider refused: {detail or exc.reason}") from exc
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+    except (OSError, ValueError, http.client.InvalidURL) as exc:
         raise OidcError(f"Could not reach the identity provider: {exc}") from exc
+    except http.client.HTTPException as exc:
+        # Something is there. It doesn't speak HTTP, or stopped half way.
+        raise OidcError(_UNREADABLE) from exc
+    try:
+        answer = json.loads(body)
+    except ValueError as exc:
+        raise OidcError(_UNREADABLE) from exc
+    if not isinstance(answer, dict):
+        raise OidcError(_UNREADABLE)
+    return answer
 
 
 def discover(provider: Provider) -> dict:
@@ -155,7 +166,7 @@ def discover(provider: Provider) -> dict:
         return provider.metadata
     url = provider.issuer.rstrip("/") + "/.well-known/openid-configuration"
     document = _fetch(url)
-    if document.get("issuer", "").rstrip("/") != provider.issuer.rstrip("/"):
+    if str(document.get("issuer")).rstrip("/") != provider.issuer.rstrip("/"):
         raise OidcError(
             "The provider's configuration names a different issuer "
             f"({document.get('issuer')!r}) than the one configured.")

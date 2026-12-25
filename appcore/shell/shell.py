@@ -21,20 +21,15 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
-import math
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from decimal import Decimal
-from http import HTTPStatus
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
     HTMLResponse,
-    JSONResponse,
     PlainTextResponse,
     RedirectResponse,
     Response,
@@ -44,7 +39,6 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session as DbSession
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from appcore import create_app
 
@@ -58,12 +52,14 @@ from . import (
     metrics,
     money,
     navigation,
+    refusals,
     submissions,
     theming,
     typed,
 )
 from .database import Database
 from .features import Features
+from .refusals import wants_page
 from .settings import ShellSettings, cookie_prefix
 from .tables import t
 from .wizard import Wizard
@@ -105,10 +101,6 @@ NO_DATABASE_PREFIXES = ("/static/", "/setup/")
 # MUST comfortably outlive the session idle window, or the login page you were
 # just sent to fails its own CSRF check — stocktake decisions.md #94.
 PRE_AUTH_CSRF_SECONDS = 12 * 3600
-
-# A refusal that says no more than its status line gets a sentence instead.
-_SAID_PLAINLY = {404: "There's nothing at this address.",
-                 405: "This address doesn't take that kind of request."}
 
 
 class Shell:
@@ -243,14 +235,32 @@ class Shell:
         deadlock, because Kubernetes would keep traffic from the page that
         fixes it.
         """
-        if not self.db.is_ready():
-            return True
+        return not self.db.is_ready() or self.answers()
+
+    def answers(self) -> bool:
+        """Whether there is a database and it answers. One that was there when the
+        app started can have gone away since."""
         try:
             with self.session() as db:
                 db.execute(text("SELECT 1"))
             return True
         except Exception:
             return False
+
+    def published(self) -> list[metrics.Series]:
+        """Everything /metrics says: see `metrics.py` for what may be in it. With no
+        database to ask, what can be said without one."""
+        answers = self.answers()
+        series = [metrics.Series("database_ready", "Whether there is a database and it answers.",
+                                 "gauge", int(answers))]
+        if self.siblings:
+            series += self.link_runs.series()
+        if self.series is not None and answers:
+            with self.anon() as db:
+                series += self.series(db)
+        elif self.series is not None:
+            series += self.series(None)
+        return series
 
     # ----------------------------------------------------------------------- #
     # Cookies
@@ -379,27 +389,7 @@ class Shell:
                 return PlainTextResponse(message, status_code=410)
             return await call_next(request)
 
-        @app.middleware("http")
-        async def refuse_nul(request: Request, call_next):
-            """A NUL character anywhere a request carries text is refused.
-
-            Nobody types one, and Postgres refuses text containing one even to
-            look something up, so wherever one reached a query it was a 500. One
-            check here rather than one per field — stocktake decisions.md #133.
-
-            An upload is let through, because a file is bytes. Only a form or
-            JSON body is read, and Starlette hands the route the same body
-            afterwards.
-            """
-            if "\x00" in request.url.path or b"%00" in request.scope.get("query_string", b""):
-                return _nul_refused()
-            kind = request.headers.get("content-type", "")
-            if kind.startswith(("application/x-www-form-urlencoded", "application/json")):
-                body = await request.body()
-                # Encoded as %00 in a form, \u0000 in JSON, or sent raw.
-                if b"%00" in body or b"\\u0000" in body or b"\x00" in body:
-                    return _nul_refused()
-            return await call_next(request)
+        app.middleware("http")(refusals.refuse_nul)
 
         @app.middleware("http")
         async def require_login(request: Request, call_next):
@@ -445,27 +435,8 @@ class Shell:
                 return self.redirect(self.wizard_url())
             return await call_next(request)
 
-        @app.middleware("http")
-        async def security_headers(request: Request, call_next):
-            """Headers every response carries. Outermost, so that a refusal and a
-            redirect have them too.
-
-            Nothing loads from a CDN, so every CSP source is `'self'`.
-            **`'unsafe-inline'` is present and is the weak part**: the templates
-            still carry inline blocks, so the real XSS defence is the escaping —
-            stocktake decisions.md #97.
-            """
-            response = await call_next(request)
-            response.headers.setdefault("X-Content-Type-Options", "nosniff")
-            response.headers.setdefault("X-Frame-Options", "DENY")
-            response.headers.setdefault("Referrer-Policy", "same-origin")
-            response.headers.setdefault(
-                "Content-Security-Policy",
-                "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-                "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                "font-src 'self'; connect-src 'self'; form-action 'self'; "
-                "base-uri 'self'; frame-ancestors 'none'")
-            return response
+        # Added last, so outermost.
+        app.middleware("http")(refusals.headers)
 
     def wizard_url(self) -> str:
         """The step the wizard is actually on. NOT `/setup`: welcome closes the
@@ -486,26 +457,13 @@ class Shell:
                    headers: dict | None = None) -> HTMLResponse:
         """Every refusal and fault a browser meets. No session is read for it:
         a fault may be the database itself, so the page has no nav."""
-        heading = ("Something went wrong" if status >= 500
-                   else {403: "Not allowed", 404: "Not found",
-                         410: "Switched off"}.get(status, "That didn't work"))
         return self.templates.TemplateResponse(
-            request, "error.html",
-            {"auth": None, "heading": heading, "message": message[:1].upper() + message[1:]},
+            request, "error.html", {"auth": None, **refusals.words(status, message)},
             status_code=status, headers=headers)
 
     def _add_error_pages(self) -> None:
         app = self.app
-
-        @app.exception_handler(StarletteHTTPException)
-        async def refused(request: Request, exc: StarletteHTTPException):
-            if exc.status_code < 400 or not wants_page(request):
-                return await http_exception_handler(request, exc)
-            phrase = HTTPStatus(exc.status_code).phrase
-            message = exc.detail if isinstance(exc.detail, str) and exc.detail != phrase else ""
-            return self.error_page(
-                request, exc.status_code,
-                message or _SAID_PLAINLY.get(exc.status_code, f"{phrase}."), exc.headers)
+        refusals.pages(app, self.error_page)
 
         @app.exception_handler(auth.NoTenant)
         async def nowhere(request: Request, exc: auth.NoTenant):
@@ -515,31 +473,6 @@ class Shell:
                 return await http_exception_handler(request, exc)
             return self.templates.TemplateResponse(
                 request, "nowhere.html", {"auth": None, "csrf": exc.csrf}, status_code=403)
-
-        @app.exception_handler(Exception)
-        async def fault(request: Request, exc: Exception):
-            """Saying nothing of the code. The server still logs the traceback:
-            Starlette raises it again after this."""
-            if wants_page(request):
-                return self.error_page(request, 500, "This could not be finished. The "
-                                                     "application's log has the details.")
-            return PlainTextResponse("Internal Server Error", status_code=500)
-
-        @app.exception_handler(RequestValidationError)
-        async def validation_failed(request: Request, exc: RequestValidationError):
-            """FastAPI's own 422, able to say what it refused.
-
-            The default echoes each bad value back as `input`, and a bare NaN in
-            a JSON body cannot be written back out as JSON, so a request rightly
-            refused ended in a 500. A browser gets a page naming the fields.
-            """
-            if wants_page(request):
-                fields = sorted({str(error["loc"][-1]).replace("_", " ")
-                                 for error in exc.errors()})
-                return self.error_page(request, 422,
-                                       f"Missing or unreadable: {', '.join(fields)}.")
-            return JSONResponse(status_code=422,
-                                content={"detail": jsonable_encoder(_finite(exc.errors()))})
 
     # ----------------------------------------------------------------------- #
     # What runs in the background
@@ -603,27 +536,6 @@ def next_run(now: dt.datetime, hour: int, minute: int) -> dt.datetime:
     """The next occurrence of hh:mm, today or tomorrow."""
     target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     return target if target > now else target + dt.timedelta(days=1)
-
-
-def wants_page(request: Request) -> bool:
-    """A person in a browser, who gets a page rather than JSON. The API's
-    clients, and a page's own fetch() calls, ask for anything else."""
-    return (not request.url.path.startswith("/api/")
-            and "text/html" in request.headers.get("accept", ""))
-
-
-def _nul_refused() -> PlainTextResponse:
-    return PlainTextResponse("Text can't contain a NUL character.", status_code=400)
-
-
-def _finite(value):
-    if isinstance(value, float) and not math.isfinite(value):
-        return str(value)
-    if isinstance(value, dict):
-        return {k: _finite(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_finite(v) for v in value]
-    return value
 
 
 # --------------------------------------------------------------------------- #

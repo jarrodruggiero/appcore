@@ -30,6 +30,7 @@ app = create_app(settings)
 | `sibling` | Asking another application in the suite for its figures, with a key made there |
 | `testing` | A provider that really signs, for testing federation, and a stand-in for the other applications |
 | `au` | The Australian financial year, and what tax a resident pays on an income |
+| `paycalculator` | Somebody's pay, from the spreadsheet paycalculator.com.au makes of it |
 | `shell` | An extra: a whole application with nothing in it. Accounts, tenancy, settings, a setup wizard and the look they share. [How to build on it](docs/shell.md) |
 
 The workflows that test and release an application on the shell are here too:

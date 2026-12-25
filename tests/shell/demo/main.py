@@ -26,6 +26,7 @@ from appcore.shell.configfile import Option
 from appcore.shell.tables import RowId
 from appcore.shell.tiles import Tile
 
+from . import notebook
 from .models import Bed, Harvest, Seedling
 from .settings import DemoSettings
 
@@ -81,6 +82,7 @@ settings = shell.settings
 class Harvests(rows.Rows):
     model, path, listed_on, nav = Harvest, "/harvests", "/", "home"
     form, add_label, back_label = "_harvest_form.html", "Add a harvest", "Garden"
+    fills_from = notebook
 
     def given(self, db, ctx, asked):
         return {"suggested": db.scalars(select(Bed.name).order_by(Bed.name)).all(),
@@ -100,6 +102,12 @@ class Harvests(rows.Rows):
         return {"what": typed.needed(typed.words(form.get("what"), Harvest.what, "What"), "What"),
                 "picked": typed.needed(typed.day(form.get("picked"), "Picked"), "Picked"),
                 "kilos": typed.figure(form.get("kilos"), Harvest.kilos, "Kilos", least=0)}
+
+    def fill(self, said, given):
+        what, kilos = said
+        if what not in given["suggested"]:
+            raise typed.TextError(f"There is no bed of {what[:20]}")
+        return {"what": what, "kilos": kilos}
 
     def called(self, row):
         return row.what

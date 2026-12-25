@@ -71,6 +71,8 @@ An application's `tests/conftest.py` takes the fixtures (`client`, `owner`,
 
 - `testing.guards` reads the code and the running application;
 - `testing.repository` reads the image, the workflows and the docs;
+- `testing.deployment` reads the chart, the manifest, the NAS templates and the
+  alert rules;
 - `testing.walk` visits every route, as everybody, with good values and bad.
 
 [`shell.md`](shell.md#testing) has the list, and how to call each.
@@ -84,6 +86,7 @@ An application's `tests/conftest.py` takes the fixtures (`client`, `owner`,
 - **Two writers on one SQLite file deadlock.** Read with `reading(...)` rather than
   holding a second session open beside `client`.
 - **The suite never touches the network.** Stand in for another application with
-  `others`, and for an identity provider with `FakeIdp`.
+  `others`, for an identity provider with `FakeIdp`, and for a file from Pay Calculator
+  with `pay_calculator`.
 - **`# pragma: no cover` needs its reason in the three lines above it**: why it
   can't be tested, not that it is inconvenient.

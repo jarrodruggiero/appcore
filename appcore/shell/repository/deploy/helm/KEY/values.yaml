@@ -1,0 +1,91 @@
+# The defaults are a working app, with SQLite on a PersistentVolume. That is right
+# for almost everyone: one file, nothing else to run, backed up by copying it.
+
+image:
+  repository: [[ image ]]
+  tag: ""            # defaults to the release the chart was published with
+  pullPolicy: IfNotPresent
+  # Secrets to pull with, if the registry asks for a login: [{name: ghcr}]
+  pullSecrets: []
+
+# Every date is worked out in this zone. Containers run UTC, so left wrong the app is
+# a day behind for most of an Australian morning.
+timezone: Australia/Melbourne
+
+database:
+  # sqlite | postgres. It is one replica either way.
+  #
+  # There is no bundled Postgres on purpose: a database that goes with `helm uninstall`
+  # is a way to lose your data. Point this at one you run and back up.
+  type: sqlite
+  postgres:
+    host: ""
+    port: 5432
+    name: [[ key ]]
+    user: [[ key ]]
+    # From a Secret you make, never from here: values end up in `helm get values`,
+    # in CI logs and in git.
+    #   kubectl create secret generic [[ key ]]-db --from-literal=password=...
+    existingSecret: ""
+    existingSecretKey: password
+
+persistence:
+  enabled: true      # needed for sqlite
+  size: 2Gi
+  storageClass: ""   # "" is the cluster's default
+  accessMode: ReadWriteOnce
+
+auth:
+[% if cookie_secure %]
+  # Turn on once TLS is in front. Until then the session cookie has to travel over
+  # plain HTTP, and setting this would stop anyone signing in.
+  cookieSecure: false
+[% endif %]
+  # Your ingress controller's pod CIDR. Empty believes nobody, which is safe, but then
+  # the app can't tell that the connection was encrypted: [% if cookie_secure %]the login page warns about
+  # plain HTTP and passkeys are not offered.[% else %]the session cookie isn't kept to
+  # HTTPS and passkeys are not offered.[% endif %] Too wide, and a caller can choose the
+  # address recorded against their sign-ins.
+  trustedProxies: []
+
+[% if siblings %]
+# Where the other apps are, as this pod reaches them. Each [[ tenant ]]'s owner then
+# connects one under Admin → Linked apps, with a key made in that app.
+links:
+[% for one in siblings %]
+  [[ one.key ]]: ""      # http://[[ one.key ]].[[ one.key ]].svc.cluster.local
+[% endfor %]
+
+[% endif %]
+# Merged into config.yaml last, so any setting the app has can be set from here.
+extraConfig: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  # For Prometheus, if it finds what to scrape by annotation: deploy/monitoring/README.md
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: [[ key ]].example.com
+  tls: []
+
+resources:
+  # Serving pages takes about 120 MiB. Checking a password borrows another 64 MiB
+  # while it runs, which is what makes a stolen database slow to guess at.
+  requests: {cpu: 50m, memory: 160Mi}
+  limits: {cpu: 500m, memory: 512Mi}
+
+# The image runs as uid 1000, and fsGroup is what lets it write to the volume.
+podSecurityContext:
+  fsGroup: 1000
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

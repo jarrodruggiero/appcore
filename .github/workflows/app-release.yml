@@ -1,5 +1,5 @@
-# Publish an application's image to GitHub Container Registry when a version tag
-# is pushed, and open a GitHub Release for it. Called by each application, like
+# Publish an application's image and its Helm chart to GitHub Container Registry
+# when a version tag is pushed, and open a GitHub Release for it. Called by each application, like
 # app-ci.yml (docs/app-ci.md).
 #
 # GitHub-hosted runners, ghcr.io, and the token GitHub issues to the job itself:
@@ -197,6 +197,27 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: echo "number=${TAG#v}" >> "$GITHUB_OUTPUT"
 
+      # The tag is the chart's version and its appVersion, which picks the image an
+      # install runs. Neither is kept in Chart.yaml, where a number kept by hand is
+      # one a release forgets. After the image, so that the chart never names one
+      # that is not there. Helm comes with the runner; `helm version` records which
+      # one in the log.
+      - name: Publish the Helm chart
+        id: chart
+        env:
+          APP: ${{ inputs.app }}
+          VERSION: ${{ steps.version.outputs.number }}
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm version
+          helm package "deploy/helm/$APP" --version "$VERSION" \
+            --app-version "$VERSION" --destination "$RUNNER_TEMP"
+          printf '%s' "$TOKEN" |
+            helm registry login ghcr.io --username "$ACTOR" --password-stdin
+          helm push "$RUNNER_TEMP/$APP-$VERSION.tgz" "oci://ghcr.io/$OWNER/charts"
+
       # The step below replaces an existing release's notes, so it runs only
       # when there is no release for this tag, drafts included. An API failure
       # stops the job rather than reading as "none".
@@ -227,6 +248,10 @@ jobs:
             Container image:
 
                 docker pull ghcr.io/${{ github.repository }}:${{ steps.version.outputs.number }}
+
+            Helm chart:
+
+                helm install ${{ inputs.app }} oci://ghcr.io/${{ github.repository_owner }}/charts/${{ inputs.app }} --version ${{ steps.version.outputs.number }}
 
             See the README for the quick start.
 

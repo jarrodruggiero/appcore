@@ -6,6 +6,8 @@ from __future__ import annotations
 from factories import make_login, session_csrf
 from fastapi.testclient import TestClient
 
+from appcore.shell import refusals
+
 HTML = {"accept": "text/html"}
 
 
@@ -72,3 +74,6 @@ def test_a_fault_is_a_page_that_tells_nothing_of_the_code(client, shell, monkeyp
     assert "<h1>Something went wrong</h1>" in page.text
     assert "inner workings" not in page.text
     assert (plain.status_code, plain.text) == (500, "Internal Server Error")
+    # It answers from outside the middleware that gives everything else its headers.
+    assert all(refusals.HEADERS[name] == page.headers[name] == plain.headers[name]
+               for name in refusals.HEADERS)

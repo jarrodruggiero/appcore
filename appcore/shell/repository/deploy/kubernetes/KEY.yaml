@@ -1,0 +1,145 @@
+# [[ app ]] on Kubernetes, with nothing but kubectl.
+#
+#   kubectl create namespace [[ key ]]
+#   kubectl apply -f [[ key ]].yaml
+#
+# One plain file: read it, change what is marked CHANGE ME, apply it. There is no
+# Secret, because there is nothing secret to hold; a Postgres password would be one.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: [[ key ]]-config
+  namespace: [[ key ]]
+data:
+  config.yaml: |
+    app_name: [[ app_name ]]
+
+    # CHANGE ME. Containers run UTC, and every date is worked out in this zone: without
+    # it the app is a day behind for most of the morning.
+    timezone: Australia/Melbourne
+
+    database:
+      type: sqlite
+      path: [[ database ]]
+
+    auth:
+[% if cookie_secure %]
+      # CHANGE ME once TLS is in front (see the Ingress below).
+      cookie_secure: false
+[% endif %]
+      # CHANGE ME to your ingress controller's pod CIDR. Without it the app can't tell
+      # that TLS ended at the controller, so passkeys are not offered.
+      trusted_proxies: []
+[% if siblings %]
+
+    # Where the other apps are, as this pod reaches them. An empty one is not asked.
+    links:
+[% for one in siblings %]
+      [[ one.key ]]: ""      # http://[[ one.key ]].[[ one.key ]].svc.cluster.local
+[% endfor %]
+[% endif %]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: [[ key ]]-data
+  namespace: [[ key ]]
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+  # CHANGE ME if your cluster has no default StorageClass.
+  # storageClassName: local-path
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: [[ key ]]
+  namespace: [[ key ]]
+spec:
+  replicas: 1
+  strategy:
+    # Recreate, NOT RollingUpdate. SQLite takes one writer, so two pods on one file is
+    # corruption. And the volume is ReadWriteOnce, so a second pod can't have it until
+    # the first lets go: a rolling update hangs until it times out.
+    type: Recreate
+  selector:
+    matchLabels: {app: [[ key ]]}
+  template:
+    metadata:
+      labels: {app: [[ key ]]}
+    spec:
+      automountServiceAccountToken: false     # the app never asks the cluster anything
+      securityContext:
+        # The image runs as uid 1000. Without this the volume arrives owned by root and
+        # the app can't make its database.
+        fsGroup: 1000
+      containers:
+        - name: [[ key ]]
+          # CHANGE ME to the release to run, from
+          # [[ repo ]]/releases. Not `latest`: Kubernetes pulls that on
+          # every start, so a restart would upgrade the app, and migrate its database,
+          # before anybody took a backup.
+          image: [[ image ]]:CHANGE-ME
+          ports:
+            - {containerPort: 8000, name: http}
+          env:
+            - {name: APP_CONFIG_FILE, value: /config/config.yaml}
+            - {name: TZ, value: Australia/Melbourne}   # CHANGE ME, to match the config
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: data, mountPath: /data}
+          # /healthz says the process is up. /readyz checks the database as well, so it
+          # is the one that decides whether pages are sent here.
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          # Serving pages takes about 120 MiB, and checking a password borrows
+          # another 64 MiB while it runs.
+          resources:
+            requests: {cpu: 50m, memory: 160Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: config
+          configMap: {name: [[ key ]]-config}
+        - name: data
+          persistentVolumeClaim: {claimName: [[ key ]]-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: [[ key ]]
+  namespace: [[ key ]]
+spec:
+  selector: {app: [[ key ]]}
+  ports:
+    - {port: 80, targetPort: http, name: http}
+---
+# Delete this if you reach the Service another way. If you keep it, set
+# [% if cookie_secure %]`auth.cookie_secure: true` and [% endif %]`auth.trusted_proxies` in the ConfigMap above.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: [[ key ]]
+  namespace: [[ key ]]
+spec:
+  rules:
+    - host: [[ key ]].example.com    # CHANGE ME
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: [[ key ]]
+                port: {number: 80}

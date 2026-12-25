@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- Who looks after the Unraid template in deploy/nas/unraid/. Community Applications
+     reads it from the top of the repository. -->
+<Profile>
+  <Repo>[[ app ]]</Repo>
+  <Profile>https://github.com/jarrodruggiero.png</Profile>
+  <ProfileURL>https://github.com/jarrodruggiero</ProfileURL>
+  <Overview>
+    [[ about ]].
+  </Overview>
+</Profile>

@@ -98,6 +98,12 @@ jobs:
           enable-cache: true
       - run: uv sync --dev --locked
       - run: uv run ruff check app tests
+      # Helm comes with the runner. The suite renders the chart as well, and skips
+      # that where there is no Helm, so this is what notices the runner losing it.
+      - name: Lint the Helm chart
+        env:
+          APP: ${{ inputs.app }}
+        run: helm lint --strict "deploy/helm/$APP" --set image.tag=0.0.0
 
   # The other half of the two-way arrangement: appcore's CI runs the
   # application's suite against its main, and this runs appcore's own at the
