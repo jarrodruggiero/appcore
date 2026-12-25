@@ -308,10 +308,13 @@ def pay_calculator(rows: Iterable[Sequence] = PAY_CALCULATOR) -> bytes:
     listed = "".join(f'<si><t xml:space="preserve">{escape(word)}</t></si>' for word in words)
     head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     names = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    parts = {
+        "xl/worksheets/sheet1.xml": f"<worksheet {names}><sheetData>{''.join(sheet)}"
+                                    "</sheetData></worksheet>",
+        "xl/sharedStrings.xml": f"<sst {names}>{listed}</sst>"}
     file = io.BytesIO()
-    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as book:
-        book.writestr("xl/worksheets/sheet1.xml",
-                      f"{head}<worksheet {names}><sheetData>{''.join(sheet)}</sheetData>"
-                      "</worksheet>")
-        book.writestr("xl/sharedStrings.xml", f"{head}<sst {names}>{listed}</sst>")
+    with zipfile.ZipFile(file, "w") as book:
+        for name, inside in parts.items():
+            # Dated by itself, it would be a different file every other second.
+            book.writestr(zipfile.ZipInfo(name), head + inside, zipfile.ZIP_DEFLATED)
     return file.getvalue()

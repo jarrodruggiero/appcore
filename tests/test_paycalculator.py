@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 import zipfile
 from decimal import Decimal as D
 
@@ -141,18 +142,30 @@ def zipped(kind: int = zipfile.ZIP_DEFLATED, **parts: str | bytes) -> bytes:
     return made.getvalue()
 
 
+def test_the_file_is_the_same_whenever_it_is_made(monkeypatch):
+    """A test can be named after its values, and running several at once needs every
+    process to find the same names."""
+    made = pay_calculator()
+    monkeypatch.setattr(time, "localtime", lambda *_: (2031, 5, 6, 7, 8, 10, 0, 0, 0))
+    assert pay_calculator() == made
+
+
 def test_the_parts_these_replace_make_a_file_that_is_read():
     assert read(zipped()) == read(zipped(picture=b"small")) == read(pay_calculator())
 
 
-@pytest.mark.parametrize("data", [
-    b"", b"%PDF-1.7 a payslip", b"PK\x03\x04", pay_calculator()[:-40],
-    zipped(sheet=None), zipped(words=None), zipped(sheet="<worksheet/>"),
-    zipped(sheet="words"), zipped(words="<sst/>"),
+SOMETHING_ELSE = {
+    "nothing": b"", "a PDF": b"%PDF-1.7 a payslip", "only the start": b"PK\x03\x04",
+    "cut short": pay_calculator()[:-40], "no sheet": zipped(sheet=None),
+    "no words": zipped(words=None), "an empty sheet": zipped(sheet="<worksheet/>"),
+    "a sheet that isn't one": zipped(sheet="words"), "an empty list": zipped(words="<sst/>"),
     # Another way to pack it than the two a spreadsheet uses.
-    zipped(zipfile.ZIP_LZMA),
-    pay_calculator([("Budget", 100), ("Rent", 1)]),
-])
+    "packed another way": zipped(zipfile.ZIP_LZMA),
+    "a budget": pay_calculator([("Budget", 100), ("Rent", 1)]),
+}
+
+
+@pytest.mark.parametrize("data", SOMETHING_ELSE.values(), ids=SOMETHING_ELSE)
 def test_something_else(data):
     assert refused(data) == NOT_ONE
 
