@@ -78,18 +78,20 @@ def image_problems(dockerfile: str) -> list[str]:
 
 def tracked(root: Path) -> list[str]:
     """Every file git tracks or would, or every one there is in the test image,
-    which has the files and no history."""
-    said = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                          cwd=root, capture_output=True, check=False)
-    if said.returncode == 0:
-        return [one for one in said.stdout.decode().split("\0") if one and (root / one).is_file()]
-    caches = {".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", "__pycache__"}
-    return [path.relative_to(root).as_posix() for path in root.rglob("*")
-            if path.is_file() and not caches & set(path.relative_to(root).parts)]
+    which has the files and neither their history nor git."""
+    try:
+        said = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=root, capture_output=True, check=True)
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        caches = {".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", "__pycache__"}
+        return [path.relative_to(root).as_posix() for path in root.rglob("*")
+                if path.is_file() and not caches & set(path.relative_to(root).parts)]
+    return [one for one in said.stdout.decode().split("\0") if one and (root / one).is_file()]
 
 
 # What the suite never reads, so the image that runs it does without.
-UNREAD = frozenset({"LICENSE", ".gitignore"})
+UNREAD = frozenset({".gitignore"})
 
 
 def left_out_of_the_test_image(dockerfile: str, files: list[str]) -> list[str]:
@@ -99,8 +101,10 @@ def left_out_of_the_test_image(dockerfile: str, files: list[str]) -> list[str]:
     stages = _stages(dockerfile)
     copied = set()
     for line in re.findall(r"(?m)^COPY\s+(?!--from)(.+)$", stages["base"] + stages["test"]):
-        *sources, _to = [part for part in line.split() if not part.startswith("--")]
-        copied |= {one.strip("./").split("/")[0] if one != "." else "." for one in sources}
+        # What each is called there as well: config.yaml ships under two names,
+        # and in the image itself the second is one more file.
+        named = [part for part in line.split() if not part.startswith("--")]
+        copied |= {one.strip("./").split("/")[0] if one != "." else "." for one in named}
     return sorted({one.split("/")[0] for one in files} - {
         name for name in {one.split("/")[0] for one in files}
         if name.strip("./") in copied} - UNREAD)
