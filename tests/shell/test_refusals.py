@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
@@ -34,6 +34,12 @@ def plain():
     def bed(number: int):
         return {"number": number}
 
+    @app.post("/photos")
+    async def photo(request: Request):
+        form = await refusals.read_form(request)
+        return {"of": form.getlist("of"), "name": form["file"].filename,
+                "size": form["file"].size}
+
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -55,3 +61,22 @@ def test_a_page_for_a_person_and_as_it_was_for_a_script(plain, address, status, 
         assert got.status_code == status
         assert says in got.text
         assert {name: got.headers[name] for name in refusals.HEADERS} == refusals.HEADERS
+
+
+@pytest.mark.parametrize("first, second, name, status", [
+    ("Beans", "Peas", "bed.jpg", 200),
+    # The first of two with one name is the one a lookup by that name doesn't give.
+    ("Be\x00ans", "Peas", "bed.jpg", 400),
+    ("Beans", "Pe\x00as", "bed.jpg", 400),
+    ("Beans", "Peas", "be\x00d.jpg", 400),
+])
+def test_what_was_typed_beside_a_file_has_no_nul_in_it(plain, first, second, name, status):
+    """Written out, because a client that makes one of these puts a file's name right."""
+    parts = [f'name="of"\r\n\r\n{first}', f'name="of"\r\n\r\n{second}',
+             f'name="file"; filename="{name}"\r\n\r\nb\x00ytes']
+    body = "".join(f"--x\r\nContent-Disposition: form-data; {part}\r\n" for part in parts)
+    got = plain.post("/photos", content=f"{body}--x--\r\n",
+                     headers={"content-type": "multipart/form-data; boundary=x"})
+    assert got.status_code == status
+    assert got.json() == ({"of": ["Beans", "Peas"], "name": "bed.jpg", "size": 6}
+                          if status == 200 else {"detail": refusals.NUL})

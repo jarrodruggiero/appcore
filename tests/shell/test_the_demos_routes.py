@@ -70,6 +70,20 @@ def test_a_field_the_walk_cannot_see_has_to_be_listed(monkeypatch):
         WALK.fields(harvests)
 
 
+def test_a_list_is_sent_the_way_a_browser_sends_it(shell, people, session_factory, sign_in):
+    """Its form can carry a file, so nothing at the edge looks through it. Sent the other
+    way the walk would meet the check there, and find nothing wrong here."""
+    typed, carries = "application/x-www-form-urlencoded", "multipart/form-data"
+    for name, kind in (("/harvests", carries), ("/harvests/{row_id}", carries),
+                       ("/harvests/{row_id}/remove", typed)):
+        route = route_to(f"POST {name}")
+        world = WALK.world(route, shell, people, session_factory, sign_in)
+        answer = WALK.send(world, route, WALK.careful(
+            route, WALK.furnished(session_factory, world.tenant)))
+        assert (answer.status_code, answer.headers["location"]) == (303, "/?year=2026"), name
+        assert answer.request.headers["content-type"].split(";")[0] == kind, name
+
+
 def test_an_apps_own_settings_are_abused_on_the_shells_page(monkeypatch):
     """The walk leaves the shell's routes out, and that one hands the app a form."""
     def abused() -> set[str]:

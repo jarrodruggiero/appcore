@@ -88,7 +88,8 @@ rows.keep(shell, BEDS := Beds())
 A list too long for one page says which of them a row is on, with `where`, and
 every way back goes there. `nav_query="?fy=2026"` on a page keeps the navigation in
 the year being looked at. The form can have a file in it: `form.getlist("photo")`, in
-`add` and `change`.
+`add` and `change`. A route of your own that takes one reads its form with
+`refusals.read_form`, because nothing looks through a form like that before then.
 
 A form can be filled in from a file somebody has already. The list names what reads
 one and says which boxes it fills, and its template includes `_fill_from.html` beside
@@ -182,8 +183,9 @@ workflows.
 An application with accounts and pages of its own can still use some of what is here:
 
 - `appcore.sibling` asks another application for its figures;
-- `shell.refusals` has the headers on every response, and turns every refusal and
-  fault into a page drawn by the application;
+- `shell.refusals` has the headers on every response, refuses a NUL character wherever
+  text can hold one, and turns every refusal and fault into a page drawn by the
+  application;
 - `scaffold.deployment` writes the chart, the manifest and the rest, from what the
   application says of itself in a `scaffold.Deployed`, and the functions in
   `testing.deployment` hold them to it.

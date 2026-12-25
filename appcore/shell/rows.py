@@ -43,7 +43,7 @@ from typing import Any
 
 from fastapi import File, Form, HTTPException, Request, UploadFile
 
-from . import submissions, typed
+from . import refusals, submissions, typed
 from .shell import allow_write, require_write
 from .tables import RowId
 
@@ -138,7 +138,7 @@ def keep(shell, rows: Rows) -> None:
         try:
             with shell.scoped(request) as (ctx, db):
                 await allow_write(request, ctx, db)
-                form = await request.form()
+                form = await refusals.read_form(request)
                 given = rows.given(db, ctx, form)
                 try:
                     back = rows.where(rows.add(db, form, given), given)
@@ -153,7 +153,7 @@ def keep(shell, rows: Rows) -> None:
 
     async def filled(request: Request, ctx, db, file: UploadFile, row):
         """The form again: what was typed, and over it what the file says."""
-        form = await request.form()
+        form = await refusals.read_form(request)
         given = rows.given(db, ctx, form)
         try:
             boxes = rows.fill(source.read(await file.read(source.LARGEST + 1)), given)
@@ -189,7 +189,7 @@ def keep(shell, rows: Rows) -> None:
     async def change(request: Request, row_id: RowId):
         with shell.scoped(request) as (ctx, db):
             await allow_write(request, ctx, db)
-            form, row = await request.form(), found(db, row_id)
+            form, row = await refusals.read_form(request), found(db, row_id)
             given = rows.given(db, ctx, form)
             try:
                 rows.change(db, row, form, given)

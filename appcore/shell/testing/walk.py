@@ -231,11 +231,17 @@ class Walk:
                 sent["content"] = json.dumps(there["json"])
                 headers["content-type"] = "application/json"
             else:
-                sent["data"] = {**there["form"],
-                                **({"_csrf": world.browser.csrf} if token else {})}
+                typed = {**there["form"], **({"_csrf": world.browser.csrf} if token else {})}
                 if route.path in self.files:
                     name, careful, *rest = self.files[route.path]
+                    sent["data"] = typed
                     sent["files"] = {"file": (name, careful if upload is None else upload, *rest)}
+                elif hasattr(route.endpoint, "rows") and not path.endswith("/remove"):
+                    # As a browser sends every list's form (`_row_form.html`). Sent the other
+                    # way it is held to rules at the edge that this one never meets.
+                    sent["files"] = [(name, (None, str(text))) for name, text in typed.items()]
+                else:
+                    sent["data"] = typed
         client = world.program if path.startswith("/api/") else world.browser
         return client.request(method(route), path, **sent)
 
