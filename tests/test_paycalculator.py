@@ -78,10 +78,18 @@ def test_a_bonus_paid_into_super_is_reported_with_the_rest():
     assert (pay.sacrificed, pay.extra_super) == (D(18_000), D(18_000))
 
 
-@pytest.mark.parametrize("name", [
-    "Extra employer contributions (Non-reportable contributions)", "Voluntary contributions"])
-def test_what_else_goes_into_super_was_not_sacrificed(name):
-    pay = read(file(under={"· Super Guarantee": [line(name, 3_000)]}))
+def test_what_else_an_employer_pays_in_was_not_sacrificed():
+    pay = read(file(under={"· Super Guarantee": [
+        line("Extra employer contributions (Non-reportable contributions)", 3_000)]}))
+    assert (pay.sacrificed, pay.extra_super) == (D(10_000), D(13_000))
+
+
+def test_what_somebody_pays_in_counts_as_far_as_it_is_before_tax():
+    """Some of it may have been taxed already: what is past the cap, or what the
+    government adds a co-contribution to."""
+    pay = read(file(under={
+        "· Base salary": [line("Concessional voluntary Super (Taxable deduction)", -3_000)],
+        "· Super Guarantee": [line("Voluntary contributions", 4_000)]}))
     assert (pay.sacrificed, pay.extra_super) == (D(10_000), D(13_000))
 
 

@@ -45,14 +45,18 @@ _PAY, _INCOME, _SUPER, _TAX, _RETURN = (
 _EMPLOYER = ("Base salary", "Overtime income", "Bonus pay", "Salary sacrifice",
              "Salary sacrifice super", "Novated Lease")
 _SACRIFICED = ("Salary Sacrifice Super", "Bonus Salary sacrifice")
-_EXTRA = (*_SACRIFICED, "Extra employer contributions", "Voluntary contributions")
+_EXTRA = (*_SACRIFICED, "Extra employer contributions")
+# What they pay in themselves, as far as it comes off their income. The rest of it was
+# taxed already.
+_CLAIMED = "Concessional voluntary Super"
 _KNOWN = {
     _INCOME: {*_EMPLOYER, "Allowances", "Deductions", "Capital Gain", "Capital Loss",
               "Other income", "Business income", "Business loss", "Rental income",
               "Rental expenses", "Rental loss carried forward", "Fringe Benefits",
-              "Franking credits", "Concessional voluntary Super", "Non-concessional Super"},
-    _SUPER: {*_EXTRA, "Super Guarantee", "Super on Bonus", "Co-contribution", "Tax Offset",
-             "Tax", "Concessional", "Non-concessional", "Excess non-concessional"},
+              "Franking credits", _CLAIMED, "Non-concessional Super"},
+    _SUPER: {*_EXTRA, "Voluntary contributions", "Super Guarantee", "Super on Bonus",
+             "Co-contribution", "Tax Offset", "Tax", "Concessional", "Non-concessional",
+             "Excess non-concessional"},
 }
 
 
@@ -163,7 +167,8 @@ def _pay(rows: list[dict[str, str | Decimal]]) -> Pay:
         # below nothing.
         withheld=year(_TAX) + year(_RETURN),
         sacrificed=added(_SUPER, _SACRIFICED),
-        extra_super=added(_SUPER, _EXTRA))
+        # What is claimed is below nothing too.
+        extra_super=added(_SUPER, _EXTRA) - added(_INCOME, (_CLAIMED,)))
 
 
 def _sort(rows) -> tuple[dict, dict[str, str], dict[str, dict[str, dict]]]:
