@@ -21,13 +21,16 @@ from appcore.shell.testing.walk import (
 
 
 def furnish(db, tenant_id):
-    bed, picked = Bed(name="north"), Harvest(what="Beans", picked=dt.date(2026, 7, 1))
+    bed, picked = Bed(name="Beans"), Harvest(what="Beans", picked=dt.date(2026, 7, 1))
     db.add_all([bed, picked])
     db.flush()
     return {"bed_id": bed.id, "/harvests": picked.id}
 
 
-WALK = Walk(shell, furnish=furnish, files={"/beds/import": ("beds.txt", b"east\nwest\n")},
+NOTE = ("page.txt", b"Beans, 2.5")
+WALK = Walk(shell, furnish=furnish,
+            files={"/beds/import": ("beds.txt", b"east\nwest\n"),
+                   "/harvests/fill": NOTE, "/harvests/{row_id}/fill": NOTE},
             values={"picked": "2026-07-02", "kilos": "1.5", "climate": "temperate"})
 
 test_every_page_opens = WALK.pages()

@@ -117,6 +117,13 @@ def test_an_unknown_key_is_refused_rather_than_ignored():
         DemoSettings(timezoen="Australia/Perth")   # deliberate typo
 
 
+def test_a_misspelt_database_key_is_refused():
+    """The most expensive typo there is: ignored, it means the default path, which is
+    an empty database and a page asking for the first account."""
+    with pytest.raises(ValidationError, match="pth"):
+        DemoSettings(database={"type": "sqlite", "pth": "/data/garden.db"})
+
+
 def test_a_misspelled_environment_variable_is_silently_ignored(monkeypatch):
     """The other half of the asymmetry above, pinned so nobody assumes
     otherwise: this is why the admin settings page validates what it writes."""

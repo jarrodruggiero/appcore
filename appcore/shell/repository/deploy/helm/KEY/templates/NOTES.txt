@@ -1,0 +1,39 @@
+{{ include "[[ key ]].fullname" . }} is installing.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "[[ key ]].fullname" . }}
+
+{{ if .Values.ingress.enabled -}}
+Then open https://{{ .Values.ingress.host }}
+{{- else -}}
+Then reach it with:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "[[ key ]].fullname" . }} [[ port ]]:{{ .Values.service.port }}
+
+and open http://localhost:[[ port ]]
+{{- end }}
+
+The first visit goes to /setup, and whoever makes the first account runs the install.
+Finish it before anybody else can reach the address.
+
+{{ if eq .Values.database.type "sqlite" -}}
+The database is [[ database ]] on a {{ .Values.persistence.size }} volume.
+{{- else -}}
+The database is Postgres at {{ .Values.database.postgres.host }}. The app makes its own tables.
+{{- end }}
+Back it up with your values, and test the restore:
+[[ guide ]]#backing-up-and-restoring
+[% if cookie_secure %]
+{{ if not .Values.auth.cookieSecure }}
+auth.cookieSecure is off, which is right for plain HTTP. Set it, with
+auth.trustedProxies, as soon as TLS is in front.
+{{- end }}
+[% else %]
+{{ if not .Values.auth.trustedProxies }}
+auth.trustedProxies is empty. Set it as soon as TLS is in front, or the app can't tell
+that the connection is encrypted.
+{{- end }}
+[% endif %]
+[% if on_shell %]
+
+Locked out?  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "[[ key ]].fullname" . }} -- python -m app.recover --list
+[% endif %]

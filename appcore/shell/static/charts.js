@@ -16,7 +16,7 @@
     var style = getComputedStyle(document.body);
     var read = function (name) { return style.getPropertyValue(name).trim(); };
     return {
-      colours: [read("--viz-ink"), read("--viz-1"), read("--viz-2")],
+      colours: { 1: read("--viz-1"), 2: read("--viz-2"), 3: read("--viz-3") },
       missing: read("--viz-neg"), grid: read("--viz-grid"), axis: read("--viz-axis"),
       ink: read("--viz-ink"), text: read("--text"), panel: read("--panel-solid"),
     };

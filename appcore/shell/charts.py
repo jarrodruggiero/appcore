@@ -10,9 +10,7 @@ Both come from one object, so a chart cannot say something its table does not.
 
 A series is told apart by its shape as well as its colour, because somebody
 reading it may not see the colour: one line solid and the other dashed, a band
-behind a line, an outline for what is missing. Of the theme's three chart
-colours only the first two are offered here: the second and third measure the
-same to somebody who is red-green colour blind.
+behind a line, an outline for what is missing.
 """
 
 from __future__ import annotations
@@ -31,8 +29,7 @@ class Series:
     label: str
     values: Sequence[float | None]
     form: str = "line"
-    # 1 and 2 are the theme's, and 0 is the ink the axis is written in.
-    colour: int = 1
+    colour: int = 1                        # which of the theme's three
     dashed: bool = False
     top: Sequence[float | None] = ()       # a band's upper edge
 
@@ -63,6 +60,7 @@ class Chart:
         assert self.unit in UNITS, self.unit
         for one in self.series:
             assert one.form in FORMS, one.form
+            assert one.colour in (1, 2, 3), f"{one.label}: the theme has three"
             assert len(one.values) == len(self.labels), f"{one.label}: one value for each label"
             assert one.form != "band" or len(one.top) == len(self.labels), one.label
 

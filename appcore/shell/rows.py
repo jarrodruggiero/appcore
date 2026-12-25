@@ -25,6 +25,15 @@ On the page that lists them, with `beds` the object and `given` what `given` gav
 
 A list too long for one page is split up by whatever `where` says, a year for
 instance, and `query` on the button takes that to the form: `query = "?fy=2026"`.
+
+A form can also be filled in from a file made somewhere else. The list names what reads
+one, `fill` says which boxes it fills, and the form includes `_fill_from.html` where
+that belongs. It saves nothing: the form comes back filled in, to check.
+
+        fills_from = paycalculator
+
+        def fill(self, said, given):
+            return {"salary": typed.shown(said.salary)}
 """
 
 from __future__ import annotations
@@ -32,7 +41,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from fastapi import Form, HTTPException, Request
+from fastapi import File, Form, HTTPException, Request, UploadFile
 
 from . import submissions, typed
 from .shell import allow_write, require_write
@@ -50,6 +59,9 @@ class Rows:
     add_label: str                  # "Add a bed": the button, and the page's heading
     back_label: str = ""            # "Beds": what the way back is called
     after: str = ""                 # a template for under the form, once there is a row
+    # What reads a file that can fill the form in: a module with what
+    # `appcore.paycalculator` has, `NAME` to `LARGEST`, `read` and `NotAResult`.
+    fills_from: Any = None
 
     def given(self, db, ctx, asked: Mapping) -> dict[str, Any]:
         """What its form needs besides the row, read once for each request. `asked`
@@ -62,6 +74,11 @@ class Rows:
 
     def read(self, form: Mapping, given: dict, row) -> dict:
         """What was typed, as the columns to save. Refuses with `typed.Refused`."""
+        raise NotImplementedError
+
+    def fill(self, said, given: dict) -> dict:
+        """The boxes such a file fills in, from what `fills_from.read` made of it. The
+        others stay as they were typed. Refuses with `typed.Refused`."""
         raise NotImplementedError
 
     def add(self, db, form: Mapping, given: dict):
@@ -88,12 +105,14 @@ class Rows:
 
 
 def keep(shell, rows: Rows) -> None:
-    """The five routes one list has."""
-    app = shell.app
+    """The five routes one list has, and two more for a file that fills its form in."""
+    app, source = shell.app, rows.fills_from
 
-    def page(request: Request, ctx, given: dict, row, boxes: Mapping, error: str = ""):
+    def page(request: Request, ctx, given: dict, row, boxes: Mapping, error: str = "",
+             note: str = ""):
         return shell.render(request, ctx, "row.html", {
             "active_nav": rows.nav, "rows": rows, "row": row, "boxes": boxes, "error": error,
+            "note": note,
             "back": rows.where(row, given),
             "asks": rows.asks(row, given) if row else None, **given},
             status_code=400 if error else 200)
@@ -131,6 +150,33 @@ def keep(shell, rows: Rows) -> None:
             raise
         submissions.finish(submission, back)
         return shell.redirect(back)
+
+    async def filled(request: Request, ctx, db, file: UploadFile, row):
+        """The form again: what was typed, and over it what the file says."""
+        form = await request.form()
+        given = rows.given(db, ctx, form)
+        try:
+            boxes = rows.fill(source.read(await file.read(source.LARGEST + 1)), given)
+        except (*typed.Refused, source.NotAResult) as exc:
+            return page(request, ctx, given, row, dict(form), str(exc))
+        return page(request, ctx, given, row, {**form, **boxes},
+                    note=f"Filled in from {source.NAME}. Check it, then save.")
+
+    # Before the routes that take a row's id, or "fill" would be read as one.
+    if source:
+        @app.post(f"{rows.path}/fill")
+        async def fill_new(request: Request, file: UploadFile = File(...)):
+            with shell.scoped(request) as (ctx, db):
+                await allow_write(request, ctx, db)
+                return await filled(request, ctx, db, file, None)
+
+        @app.post(f"{rows.path}/{{row_id}}/fill")
+        async def fill_one(request: Request, row_id: RowId, file: UploadFile = File(...)):
+            with shell.scoped(request) as (ctx, db):
+                await allow_write(request, ctx, db)
+                return await filled(request, ctx, db, file, found(db, row_id))
+
+        fill_new.rows = fill_one.rows = rows
 
     @app.get(f"{rows.path}/{{row_id}}")
     def one(request: Request, row_id: RowId):

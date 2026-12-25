@@ -15,7 +15,7 @@ import os
 from typing import Literal, TypeVar
 from urllib.parse import quote
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -34,7 +34,12 @@ class DatabaseSettings(BaseModel):
     parts, entirely adequate for single-user internal apps. Set
     `type: postgres` to opt back into an external/shared server — everything
     downstream (SQLAlchemy, Alembic) works off `url`, so nothing else changes.
+
+    A key it doesn't know is an error. A misspelt `path` would otherwise mean the
+    default one: an app that starts, on an empty database beside the real one.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     type: Literal["sqlite", "postgres"] = "sqlite"
 

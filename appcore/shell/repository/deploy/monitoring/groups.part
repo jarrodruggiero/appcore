@@ -1,0 +1,94 @@
+[% if siblings %]
+  # Needs `metrics.enabled: true`.
+  - name: [[ key ]]-links
+    rules:
+      # They are asked every six hours, so three in a day is not one restart at the wrong
+      # minute. Asked less often (`links.refresh_hours`), look back further than a day.
+      # Nothing connected is nothing asked, and this stays quiet.
+      - alert: [[ app ]]LinkedAppsFailing
+        expr: increase([[ key ]]_link_sync_failures_total[1d]) >= 3
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "[[ app ]] keeps failing to read another app"
+          description: >-
+            What it last fetched is still shown, with its date, and is getting older.
+            Admin → Linked apps says which one and why.
+
+[% endif %]
+  # Needs `metrics.enabled: true`.
+  - name: [[ key ]]-health
+    rules:
+[% if on_shell %]
+      # Also true of a new install that hasn't finished its setup: there is no database
+      # yet. Silence it while you install.
+[% endif %]
+      - alert: [[ app ]]DatabaseUnreachable
+        expr: [[ key ]]_database_ready == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "[[ app ]] can't reach its database"
+          description: >-
+            [[ "Either the setup wizard hasn't been finished or the" if on_shell else "The" ]] database has gone away.
+            Nothing can be read or written until it is back.
+
+  # Needs a blackbox exporter: README.md has the two jobs these expect.
+  - name: [[ key ]]-availability
+    rules:
+      # A request with no session has to be refused. If it is answered, everything in the
+      # app can be read by whoever can reach the port, which is worse than it being down.
+      - alert: [[ app ]]LoginGateOpen
+        expr: probe_http_status_code{job="[[ key ]]-auth"} == 200
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "[[ app ]] answered a request from nobody"
+          description: >-
+            A request with no session should get a [[ refusal ]]. A 200 means the sign-in
+            check isn't running. Take the app off the network until you know why.
+
+      - alert: [[ app ]]Unreachable
+        expr: probe_success{job="[[ key ]]-auth"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "[[ app ]] is not answering"
+
+      - alert: [[ app ]]MetricsTargetDown
+        expr: up{job="[[ key ]]"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus can't read /metrics on [[ app ]]"
+          description: >-
+            The other rules that read it are blind while this is true.
+
+  # Needs kube-state-metrics. Delete the group if your cluster already alerts on these.
+  - name: [[ key ]]-kubernetes
+    rules:
+      - alert: [[ app ]]CrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{namespace="[[ key ]]"}[15m]) >= 3
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} keeps restarting"
+
+      # SQLite is on this volume, and a full one refuses every write.
+      - alert: [[ app ]]VolumeAlmostFull
+        expr: >-
+          kubelet_volume_stats_available_bytes{namespace="[[ key ]]"}
+            / kubelet_volume_stats_capacity_bytes{namespace="[[ key ]]"} < 0.15
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.persistentvolumeclaim }}, where [[ app ]] keeps its data, is over 85% full"
+          description: >-
+            The database is on it, and nothing can be saved to a full one.

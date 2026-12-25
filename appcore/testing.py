@@ -1,5 +1,5 @@
-"""What an application's tests stand in for: an identity provider, and the other
-applications it reads from.
+"""What an application's tests stand in for: an identity provider, the other
+applications it reads from, and the file a pay calculator makes.
 
 Shipped rather than copied. Every application built on this needs them, and four
 hand-written fakes would disagree about what a provider does long before anyone
@@ -25,15 +25,21 @@ tries to open a socket.
 
 `OtherApps` answers for the applications a `sibling.Client` asks, and keeps a list
 of what it was asked.
+
+`pay_calculator` writes the spreadsheet `paycalculator.read` reads.
 """
 
 from __future__ import annotations
 
 import base64
 import datetime as dt
+import io
 import json
 import urllib.parse
+import zipfile
+from collections.abc import Iterable, Sequence
 from typing import Any, Self
+from xml.sax.saxutils import escape
 
 # The one member a logout token's `events` claim must carry. Taken from `oidc`
 # rather than spelled twice: a test asserting that a WRONG event is refused
@@ -234,3 +240,78 @@ def as_browser_sends(credential: dict) -> str:
         return value
 
     return json.dumps(encode(credential))
+
+
+# What "Download XLSX" gives for an invented $110,000, $10,000 of it sacrificed into
+# super. Every word and figure is the site's own, as it made them in December 2026.
+PAY_CALCULATOR: tuple[tuple, ...] = (
+    ("PayCalculator Summary",),
+    ("Tax year", "2026 to 2027"),
+    ("Tax category", "Resident"),
+    ("Salary includes super", "No (Super Guarantee of $13,200 is paid on top of your "
+                              "$110,000 annual salary)"),
+    ("Calculation date", "26th Dec 2026"),
+    ("Options", "Salary Sacrifice Super"),
+    ("Settings", "Salary Sacrifice Super $10,000 per Annually"),
+    ("SALARY", 110000, "per year", ""),
+    (),
+    ("", "Weekly", "Fortnightly", "Monthly", "Annually"),
+    ("Pay", 1489.0723076923077, 2978.1546153846157, 6452.336666666667, 77800),
+    ("  ·  Gross salary", 2115.38, 4230.77, 9166.67, 110000),
+    ("  ·  Income tax", -434, -868, -1881, -22200),
+    ("  ·  Salary sacrifice (Super)", -192.30769230769232, -384.61538461538464,
+     -833.3333333333334, -10000),
+    ("Taxable Income", 1923.0723076923077, 3846.1546153846157, 8333.336666666666, 99000),
+    ("  ·  Base salary", 2115.38, 4230.77, 9166.67, 110000),
+    ("  ·  Deductions (Standard deductions)", "", "", "", -1000),
+    ("  ·  Salary sacrifice super", -192.30769230769232, -384.61538461538464,
+     -833.3333333333334, -10000),
+    ("Superannuation", 446.15326923076924, 892.3076923076924, 1933.3333333333335, 23200),
+    ("  ·  Super Guarantee", 253.84557692307692, 507.6923076923077, 1100, 13200),
+    ("  ·  Salary Sacrifice Super (Reportable contributions)", 192.30769230769232,
+     384.61538461538464, 833.3333333333334, 10000),
+    ("  ·  Tax (Tax taken from your super fund)", "[$66.92]", "[$133.85]", "[$290.00]",
+     "[$3,480.00]"),
+    ("  ·  Concessional", 0, 0, 0, 23200),
+    ("  ·  Non-concessional", 0, 0, 0, 0),
+    ("Tax", 434, 868, 1881, 22200),
+    ("  ·  Income tax", 395.53846153846155, 791.0769230769231, 1714.3333333333333, 20220),
+    ("  ·  Medicare (Single, no dependants. )", 38.46153846153846, 76.92307692307692,
+     166.66666666666666, 1980),
+    ("Estimated Tax Return", 0, 0, 0, 372),
+    ("  ·  Tax withheld credits (Excess income tax withheld)", "", "", "", 52),
+    ("  ·  Taxable deductions benefit", "", "", "", 320),
+    (),
+    ("NOTES",),
+    ("Superannuation is paid by your employer into your fund in addition to your wage.",),
+    ("Adjusted Taxable Income is $109,000",),
+    ("Figures in [square brackets] are not included in totals.",),
+    ("The estimated tax return is based on the information provided.",),
+    ("This calculator is an estimate.",),
+)
+
+
+def pay_calculator(rows: Iterable[Sequence] = PAY_CALCULATOR) -> bytes:
+    """A pay calculator's spreadsheet with those rows in it, laid out as the library the
+    site writes its own with lays one out: words in a list of their own, by number."""
+    words: dict[str, int] = {}
+    sheet = []
+    for at, row in enumerate(rows, start=1):
+        cells = []
+        for column, value in zip("ABCDEFG", row):
+            if isinstance(value, str):
+                inside, kind = words.setdefault(value, len(words)), ' t="s"'
+            else:
+                inside, kind = value, ""
+            cells.append(f'<c r="{column}{at}" s="1"{kind}><v>{inside}</v></c>')
+        sheet.append(f'<row r="{at}">{"".join(cells)}</row>')
+    listed = "".join(f'<si><t xml:space="preserve">{escape(word)}</t></si>' for word in words)
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    names = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as book:
+        book.writestr("xl/worksheets/sheet1.xml",
+                      f"{head}<worksheet {names}><sheetData>{''.join(sheet)}</sheetData>"
+                      "</worksheet>")
+        book.writestr("xl/sharedStrings.xml", f"{head}<sst {names}>{listed}</sst>")
+    return file.getvalue()

@@ -500,19 +500,8 @@ def add(shell) -> None:
         """
         if not settings.metrics.enabled:
             raise HTTPException(status_code=404)
-        series = [metrics.Series(
-            "database_ready", "Whether a database is configured and connected.",
-            "gauge", 1 if shell.db.is_ready() else 0)]
-        if shell.siblings:
-            series += shell.link_runs.series()
-        # No database yet (the wizard has not been finished) is still a valid
-        # scrape: `database_ready 0` is the useful answer, and a 500 here would
-        # show up as a scrape failure rather than as the state it actually is.
-        if shell.series is not None:
-            if shell.db.is_ready():
-                with shell.anon() as db:
-                    series += shell.series(db)
-            else:
-                series += shell.series(None)
-        return PlainTextResponse(metrics.render(shell.key, series),
+        # No database, or one that has gone away, is still a valid scrape:
+        # `database_ready 0` is the useful answer, and a 500 here would show up
+        # as a scrape failure rather than as the state it actually is.
+        return PlainTextResponse(metrics.render(shell.key, shell.published()),
                                  media_type=metrics.CONTENT_TYPE)

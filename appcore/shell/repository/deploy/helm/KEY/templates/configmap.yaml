@@ -1,0 +1,38 @@
+{{- /*
+  config.yaml, made from the values. `extraConfig` is merged last, so a setting the app
+  grows can be used without waiting for this chart to learn it.
+
+  The app refuses a setting it doesn't know, which makes the configuration and the
+  version a matched pair: move them together.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "[[ key ]].fullname" . }}
+  labels: {{- include "[[ key ]].labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- $cfg := dict
+      "app_name" "[[ app_name ]]"
+      "timezone" .Values.timezone
+      "database" (ternary
+         (dict "type" "sqlite" "path" "[[ database ]]")
+         (dict "type" "postgres"
+               "host" .Values.database.postgres.host
+               "port" (.Values.database.postgres.port | int)
+               "name" .Values.database.postgres.name
+               "user" .Values.database.postgres.user)
+         (eq .Values.database.type "sqlite"))
+      "auth" (dict
+[% if cookie_secure %]
+         "cookie_secure" .Values.auth.cookieSecure
+[% endif %]
+         "trusted_proxies" .Values.auth.trustedProxies)
+[% if siblings %]
+      "links" (dict
+[% for one in siblings %]
+         "[[ one.key ]]" .Values.links.[[ one.key ]][[ ")" if loop.last else "" ]]
+[% endfor %]
+[% endif %]
+    -}}
+    {{- toYaml (mergeOverwrite $cfg .Values.extraConfig) | nindent 4 }}

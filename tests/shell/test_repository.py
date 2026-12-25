@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from an_app import DOCKERFILE, PYPROJECT, SHA
 from demo.main import shell as demo
 
 from appcore.shell import configfile, scaffold
@@ -67,76 +68,6 @@ for held in (test_every_default_the_shipped_config_writes_down_is_the_default,
     held.__test__ = False
 RULES = [name for name, one in list(globals().items())
          if name.startswith("test_") and getattr(one, "__test__", True) is False]
-
-SHA = "0123456789abcdef0123456789abcdef01234567"
-DIGEST = "sha256:" + "0" * 64
-
-PYPROJECT = f'''[project]
-name = "demo"
-dynamic = ["version"]
-[project.urls]
-Source = "https://github.com/jarrodruggiero/demo"
-[tool.uv]
-build-constraint-dependencies = ["hatchling==1.32.4", "hatch-vcs==0.5.0"]
-[tool.uv.sources]
-appcore = {{ git = "https://github.com/jarrodruggiero/appcore", rev = "{SHA}" }}
-[build-system]
-requires = ["hatchling", "hatch-vcs"]
-[tool.coverage.report]
-fail_under = 100
-'''
-
-DOCKERFILE = f'''# mirror.gcr.io and chown -R are only talked about in this comment.
-FROM ghcr.io/astral-sh/uv:0.13.10@{DIGEST} AS uv
-FROM docker.io/library/python:3.15-slim@{DIGEST} AS build
-RUN apt-get update && apt-get install -y git
-COPY --from=uv /uv /usr/local/bin/uv
-COPY pyproject.toml ./
-RUN uv sync --frozen
-FROM build AS build-test
-FROM docker.io/library/python:3.15-slim@{DIGEST} AS base
-COPY --from=build /srv/demo/.venv ./.venv
-COPY pyproject.toml alembic.ini ./
-COPY config.yaml ./config.default.yaml
-COPY app ./app
-FROM base AS test
-COPY --chown=1000:1000 tests ./tests
-COPY config.yaml ./config.yaml
-COPY deploy ./deploy
-COPY docs ./docs
-COPY README.md SECURITY.md LICENSE mkdocs.yml ./
-COPY Dockerfile .dockerignore .gitattributes ./
-COPY .github ./.github
-FROM base AS runtime
-USER 1000:1000
-HEALTHCHECK --interval=30s \\
-    CMD ["python", "-c", "open('http://127.0.0.1:8000/healthz')"]
-'''
-
-
-@pytest.fixture
-def root(tmp_path, app_shell) -> Path:
-    """A repository like an app's, with nothing wrong in it."""
-    for name, text in {
-        "pyproject.toml": PYPROJECT, "Dockerfile": DOCKERFILE, "alembic.ini": "[alembic]\n",
-        "README.md": "# Demo\n\nAGPL-3.0. See [LICENSE](LICENSE).\n",
-        "deploy/compose/docker-compose.yml": "services: {app: {ports: ['8009:8000']}}\n",
-        "docs/index.md": "![Demo](assets/mark.png#only-light)\n\n"
-                         "[Set it up](getting-started/setup.md#afterwards).\n",
-        "tests/test_it.py": "", "app/static/.keep": "", "LICENSE": "", ".gitignore": "",
-    }.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text, encoding="utf-8")
-    (tmp_path / "docs/assets").mkdir()
-    (tmp_path / "docs/assets/mark.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
-    scaffold.write(app_shell, tmp_path)
-    pages = sorted(page.relative_to(tmp_path / "docs").as_posix()
-                   for page in (tmp_path / "docs").rglob("*.md"))
-    (tmp_path / "mkdocs.yml").write_text(
-        yaml.safe_dump({"nav": [{"Home": "index.md"}, {"More": pages[1:]}, pages[0]]}),
-        encoding="utf-8")
-    return tmp_path
-
 
 @pytest.fixture
 def image(root, tmp_path_factory, monkeypatch) -> Path:

@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "[[ key ]].fullname" . }}
+  labels: {{- include "[[ key ]].labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    # One pod at a time, on either database: what the app fetches, and the forms it has
+    # already answered, live in its one process. On SQLite, two pods on one file is
+    # corruption, not contention. And the volume is ReadWriteOnce, so a rolling update
+    # can hang waiting for it.
+    type: Recreate
+  selector:
+    matchLabels: {{- include "[[ key ]].selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "[[ key ]].selectorLabels" . | nindent 8 }}
+      annotations:
+        # The app reads its config once, at startup. Without this, an upgrade that only
+        # changes the config succeeds and changes nothing.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The app never asks the cluster anything.
+      automountServiceAccountToken: false
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: [[ key ]]
+          image: "{{ .Values.image.repository }}:{{ include "[[ key ]].imageTag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - {containerPort: 8000, name: http}
+          env:
+            - {name: APP_CONFIG_FILE, value: /config/config.yaml}
+            - {name: TZ, value: {{ .Values.timezone | quote }}}
+            {{- if and (eq .Values.database.type "postgres") .Values.database.postgres.existingSecret }}
+            - name: APP_DATABASE__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.postgres.existingSecret }}
+                  key: {{ .Values.database.postgres.existingSecretKey }}
+            {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            {{- if .Values.persistence.enabled }}
+            - {name: data, mountPath: /data}
+            {{- end }}
+          # /healthz says the process is up. /readyz checks the database as well, so it
+          # is the one that decides whether pages are sent here.
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "[[ key ]].fullname" . }}}
+        {{- if .Values.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim: {claimName: {{ include "[[ key ]].fullname" . }}-data}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

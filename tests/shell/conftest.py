@@ -22,6 +22,7 @@ from appcore.shell.testing import prepare  # noqa: E402
 
 prepare("APPCORE_TEST_DB")
 
+import an_app  # noqa: E402
 import pytest  # noqa: E402
 from demo import main as demo_main  # noqa: E402
 
@@ -36,3 +37,9 @@ def app_shell():
 @pytest.fixture
 def main_module(shell):
     return demo_main
+
+
+@pytest.fixture
+def root(tmp_path, app_shell) -> Path:
+    """A repository like an app's, with nothing wrong in it."""
+    return an_app.build(tmp_path, app_shell)

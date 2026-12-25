@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -269,6 +270,38 @@ def test_the_notes_name_the_image_as_it_was_pushed(tmp_path):
     """The image's tag has no `v`, so notes that said v1.0.0 would name nothing."""
     assert run(step("app-release.yml", "version")["run"], tmp_path, TAG="v1.0.0") == (
         0, {"number": "1.0.0"})
+
+
+HELM = shutil.which("helm")
+
+
+@pytest.mark.skipif(HELM is None, reason="helm is not installed here; CI's runners have it")
+def test_the_published_chart_runs_its_own_release(tmp_path):
+    """The release's own step, with real Helm packaging what the scaffold writes and
+    only the registry stood in for: what it would push deploys the tag's image."""
+    chart = tmp_path / "deploy/helm/demo"
+    (chart / "templates").mkdir(parents=True)
+    (chart / "Chart.yaml").write_text("apiVersion: v2\nname: demo\nversion: 0.0.0\n")
+    (chart / "templates/x.yaml").write_text("image: demo:{{ .Chart.AppVersion }}\n")
+    helm = (f'case "$1" in push|registry) printf "%s\\n" "$*" >> {tmp_path}/asked; cat > '
+            f'{tmp_path}/sent; return 0;; esac\n"{HELM}" "$@"')
+    code, _ = run(step("app-release.yml", "chart")["run"], tmp_path, {"helm": helm},
+                  APP="demo", VERSION="1.2.3", OWNER="o", ACTOR="a", TOKEN="secret",
+                  RUNNER_TEMP=str(tmp_path), HOME=str(tmp_path))
+    assert code == 0
+    asked = (tmp_path / "asked").read_text(encoding="utf-8")
+    assert asked == ("registry login ghcr.io --username a --password-stdin\n"
+                     f"push {tmp_path}/demo-1.2.3.tgz oci://ghcr.io/o/charts\n")
+    made = subprocess.run([HELM, "template", "demo", str(tmp_path / "demo-1.2.3.tgz")],
+                          capture_output=True, text=True, check=True)
+    assert "image: demo:1.2.3" in made.stdout
+
+
+def test_the_chart_is_published_after_the_image_it_names():
+    """The other way round, every install fails until the image arrives."""
+    steps = document(WORKFLOWS / "app-release.yml")["jobs"]["publish"]["steps"]
+    pushed = next(one for one in steps if "build-push-action" in str(one.get("uses")))
+    assert steps.index(pushed) < steps.index(step("app-release.yml", "chart"))
 
 
 @pytest.mark.parametrize("listed, fails, said", [

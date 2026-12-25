@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!--
+  Unraid Community Applications template. Three things here are Unraid's:
+
+[% if on_shell %]
+  1. A restart policy in ExtraParams. Unraid makes containers without one, and the app's
+     "restart now", which the setup wizard ends with, stops the process and counts on
+     being started again. "unless-stopped", so that stopping it from Unraid keeps it
+     stopped.
+[% else %]
+  1. A restart policy in ExtraParams. Unraid makes containers without one, so nothing
+     would start the app again if it stopped. "unless-stopped", so that stopping it from
+     Unraid keeps it stopped.
+[% endif %]
+
+  2. The user, 99:100, in ExtraParams. The image runs as uid 1000, and the appdata share
+     belongs to nobody:users, so the app couldn't make its database there.
+
+  3. One folder, not two. The configuration and the database are apart on Kubernetes,
+     where one of them is read-only. Here they are the same appdata folder, and asking
+     for it twice lets somebody give two answers. APP_CONFIG_FILE puts config.yaml beside
+     the database.
+-->
+<Container version="2">
+  <Name>[[ key ]]</Name>
+  <Repository>[[ image ]]</Repository>
+  <Registry>https://[[ image ]]</Registry>
+  <Branch>
+    <Tag>latest</Tag>
+    <TagDescription>The latest release</TagDescription>
+  </Branch>
+  <Branch>
+    <Tag>dev</Tag>
+    <TagDescription>What is on main, before it is released</TagDescription>
+  </Branch>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>[[ repo ]]/issues</Support>
+  <Project>[[ repo ]]</Project>
+  <Overview>
+    [[ overview | wordwrap(76) | indent(4) ]]
+
+    No telemetry and no update check. One file in appdata holds everything, and Postgres
+    works too if you already run one.
+
+    Nothing to prepare: start it, open the WebUI, and a setup wizard does the rest.
+  </Overview>
+  <Category>Productivity: Tools: Other:</Category>
+  <WebUI>http://[IP]:[PORT:8000]/</WebUI>
+  <TemplateURL>[[ raw ]]/deploy/nas/unraid/[[ key ]].xml</TemplateURL>
+  <Icon>[[ raw ]]/app/static/icon.png</Icon>
+  <ExtraParams>--user 99:100 --restart=unless-stopped</ExtraParams>
+  <PostArgs/>
+  <DonateText/>
+  <DonateLink/>
+
+  <Config Name="WebUI Port" Target="8000" Default="[[ port ]]" Mode="tcp"
+          Description="Port for the web page."
+          Type="Port" Display="always" Required="true" Mask="false">[[ port ]]</Config>
+
+  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/[[ key ]]" Mode="rw"
+          Description="Holds [[ file ]][[ " and config.yaml" if on_shell else "" ]]. This is all there is to back up."
+          Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/[[ key ]]</Config>
+
+  <Config Name="APP_CONFIG_FILE" Target="APP_CONFIG_FILE" Default="/data/config.yaml"
+          Description="Where config.yaml is, inside the container[[ "" if on_shell else ", if you write one" ]]. Leave it beside the database."
+          Type="Variable" Display="advanced" Required="true" Mask="false">/data/config.yaml</Config>
+
+  <Config Name="Timezone" Target="TZ" Default="Australia/Melbourne"
+          Description="Yours[[ ", and the same as the one you give the setup wizard" if on_shell else "" ]]. Containers run UTC, so left wrong every date is a day out for part of each day."
+          Type="Variable" Display="always" Required="true" Mask="false">Australia/Melbourne</Config>
+</Container>

@@ -5,12 +5,17 @@ from __future__ import annotations
 import datetime as dt
 import re
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
-from demo.models import Harvest
+from demo import notebook
+from demo.main import Harvests
+from demo.models import Bed, Harvest
+from fastapi import FastAPI
 from sqlalchemy import select
 
-from appcore.shell.testing import alert, as_sent, reading, said
+from appcore.shell.rows import keep
+from appcore.shell.testing import alert, all_routes, as_sent, reading, said
 
 
 @pytest.fixture
@@ -138,6 +143,79 @@ def test_somebody_elses_is_not_found(signed_in, session_factory, people, one):
     assert signed_in.submit(f"/harvests/{theirs}/remove").status_code == 404
     with reading(session_factory, people.elsewhere) as db:
         assert db.scalars(select(Harvest.what)).all() == ["Figs"]
+
+
+@pytest.fixture
+def planted(people, session_factory):
+    with reading(session_factory, people.tenant) as db:
+        db.add(Bed(name="Peas"))
+        db.commit()
+
+
+def fill(client, address: str, form: dict, page: bytes):
+    return client.post(address, data=form, files={"file": ("page.txt", page)})
+
+
+def test_a_file_fills_the_form_in_and_saves_nothing(signed_in, planted, kept):
+    page = signed_in.get("/harvests/new").text
+    assert 'accept=".txt" data-fills="/harvests/fill"' in page
+    assert f'{notebook.HOW} <a href="{notebook.SITE}">Open Notebook</a>' in page
+    form = as_sent(page, "/harvests")
+    answer = fill(signed_in, "/harvests/fill",
+                  {**form, "what": "Beans", "picked": "2026-07-09"}, b"Peas, 2.5")
+    assert answer.status_code == 200
+    assert "Filled in from Notebook. Check it, then save." in said(answer)
+    # What the file says goes over what was typed, and what it doesn't say stays.
+    again = as_sent(answer.text, "/harvests")
+    assert (again["what"], again["picked"], again["kilos"]) == ("Peas", "2026-07-09", "2.5")
+    assert kept() == []
+    assert signed_in.post("/harvests", data=again).status_code == 303
+    assert kept() == [("Peas", dt.date(2026, 7, 9), Decimal("2.50"))]
+
+
+def test_one_being_changed_is_filled_in_on_its_own_page(signed_in, planted, kept, one):
+    page = signed_in.get(f"/harvests/{one}").text
+    assert f'data-fills="/harvests/{one}/fill"' in page
+    answer = fill(signed_in, f"/harvests/{one}/fill", as_sent(page, f"/harvests/{one}"),
+                  b"Peas, 2.5")
+    assert "<h1>Beans</h1>" in answer.text, "still the page for the one being changed"
+    again = as_sent(answer.text, f"/harvests/{one}")
+    assert (again["what"], again["kilos"]) == ("Peas", "2.5")
+    assert kept() == [("Beans", dt.date(2026, 7, 1), Decimal("1234.50"))]
+    assert fill(signed_in, "/harvests/999/fill", again, b"Peas, 2.5").status_code == 404
+
+
+@pytest.mark.parametrize("page, why", [
+    # By what reads the file, and by the list itself.
+    (b"nothing of the kind", "That isn't a page from Notebook."),
+    (b"Peas, " + b"2" * notebook.LARGEST, "That isn't a page from Notebook."),
+    (b"", "That isn't a page from Notebook."),
+    (b"Figs, 2", "There is no bed of Figs")])
+def test_a_file_that_will_not_do_leaves_what_was_typed(signed_in, planted, page, why):
+    form = {**as_sent(signed_in.get("/harvests/new").text, "/harvests"),
+            "what": "Beans", "kilos": "a few"}
+    answer = fill(signed_in, "/harvests/fill", form, page)
+    assert (answer.status_code, alert(answer)) == (400, why)
+    again = as_sent(answer.text, "/harvests")
+    assert (again["what"], again["kilos"]) == ("Beans", "a few")
+
+
+def test_no_more_of_a_file_is_read_than_one_could_need(signed_in, planted, monkeypatch):
+    asked = []
+    monkeypatch.setattr(notebook, "read", lambda data: asked.append(len(data)) or ("Peas", "1"))
+    form = as_sent(signed_in.get("/harvests/new").text, "/harvests")
+    fill(signed_in, "/harvests/fill", form, b"x" * 5000)
+    assert asked == [notebook.LARGEST + 1]
+
+
+def test_a_list_with_no_such_file_has_no_address_for_one():
+    def addresses(kind: type) -> list[str]:
+        shell = SimpleNamespace(app=FastAPI())
+        keep(shell, kind())
+        return [route.path for route in all_routes(shell.app) if route.path.endswith("/fill")]
+
+    assert addresses(Harvests) == ["/harvests/fill", "/harvests/{row_id}/fill"]
+    assert addresses(type("Plain", (Harvests,), {"fills_from": None})) == []
 
 
 def test_the_tiles_say_which_way_without_relying_on_colour(signed_in, one):

@@ -78,3 +78,23 @@ was a shell, and they read from the others too. So the request, and what is said
 when it goes wrong, is `sibling`: the standard library and nothing else, given an
 address and a key. Where those are kept, who may set them and what the page looks
 like are the shell's, or the application's.
+
+**13. What an application is deployed with is written here, and rendered there.**
+A chart, a manifest, a template for each NAS and a file of alert rules, for each
+application, is a lot of files that differ by a name and a port. Copies had already
+begun to disagree. So they are templates here, written into each repository by the
+scaffold like the guides (11), where somebody can read one, paste it, or run it from
+a clone. Stocktake keeps its own: it has a price feed to alert on and years of people
+installing from the files as they are. The check that matters is each application's
+own: it renders the chart with Helm and gives the configuration in it to the
+application's own settings, because a chart that passes every linter can still write
+a config.yaml the application refuses to start on.
+
+**14. A pay calculator's file is read, and its site is asked for nothing.** People work
+out their pay at paycalculator.com.au, and three of the applications want what it says.
+Its share link is kept on its own server, so reading one would have a household's
+server ask somebody else's about their pay. The spreadsheet it makes is on their own
+disk already. What is here knows how that file is laid out and no more; each
+application says which boxes it fills in, and nothing is saved until somebody has
+checked them. The names in the file are the site's to change, so a line that isn't
+known is refused and not left out.

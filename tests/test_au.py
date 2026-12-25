@@ -77,6 +77,28 @@ def test_the_low_income_offset_tapers_twice(income, offset):
 
 # --- the levy ----------------------------------------------------------------- #
 
+@pytest.mark.parametrize("fy, income, offset", [
+    (2026, 34_919, 2_230), (2026, 42_919, 1_230), (2026, 52_759, 0), (2026, 90_000, 0),
+    # Rounded up to a dollar, as the ATO does.
+    (2026, 34_920, 2_230), (2026, 34_927, 2_229), (2027, 36_034, 2_230), (2027, 53_874, 0)])
+def test_the_seniors_offset_goes_at_an_eighth_of_a_dollar(fy, income, offset):
+    assert au.seniors_offset(D(income), fy) == offset
+
+
+def test_one_of_a_couple_has_a_smaller_offset_and_a_test_together():
+    assert au.seniors_offset(D(30_994), 2026, spouse=D(0)) == 1_602
+    assert au.seniors_offset(D(38_994), 2026, spouse=D(0)) == 602
+    assert au.seniors_offset(D(30_000), 2026, spouse=D(57_619)) == 1_602
+    assert au.seniors_offset(D(30_000), 2026, spouse=D(57_620)) == 0, "together $87,620"
+
+
+def test_a_year_with_no_seniors_offset_yet_uses_the_last_one_that_is():
+    newest = max(year for year in range(2025, 2060) if au.seniors_year(year) == year)
+    assert au.seniors_year(newest + 1) == newest
+    assert au.seniors_offset(D(40_000), newest + 1) == au.seniors_offset(D(40_000), newest)
+    assert au.seniors_offset(D(34_919), 1990) == 2_230, "and one before the first uses that"
+
+
 def test_the_levy_starts_at_the_threshold_and_phases_in():
     assert au.medicare_levy(D(28_011), 2026) == 0
     assert au.medicare_levy(D(28_111), 2026) == 10
@@ -196,3 +218,39 @@ def test_a_couple_loses_none_of_the_reduction_between_them(one, other, children)
 def test_the_discount_needs_more_than_a_year(bought, sold, more):
     assert au.over_a_year(dt.date.fromisoformat(bought), dt.date.fromisoformat(sold)) is more
 
+
+
+# --- from July 2027 ---------------------------------------------------------- #
+
+@pytest.mark.parametrize(("earned", "fy", "offset"), [
+    (80_000, 2027, 0), (80_000, 2028, 250), (19_986, 2028, 250),
+    # Less than that in tax on what they earned: 14 cents of each dollar over $18,200.
+    (19_200, 2028, 140), (18_200, 2028, 0), (-500, 2028, 0)])
+def test_the_offset_for_working(earned, fy, offset):
+    assert au.working_offset(D(earned), fy) == offset
+
+
+@pytest.mark.parametrize(("gains", "taxable", "fy", "added"), [
+    # Nothing else that year: $12,000 is 30% of it, and income tax on it is $3,052.
+    (40_000, 40_000, 2028, 8_948),
+    # On top of a wage, some of it taxed at 14% and the rest at 30%.
+    (20_000, 50_000, 2028, 2_400),
+    # Taxed at 30% already, or at more.
+    (20_000, 100_000, 2028, 0), (50_000, 250_000, 2028, 0),
+    # And gains made before then never are.
+    (40_000, 40_000, 2027, 0)])
+def test_a_gain_since_then_is_taxed_at_30_cents_at_least(gains, taxable, fy, added):
+    assert au.minimum_tax(D(gains), D(taxable), fy) == added
+
+
+def test_what_is_added_is_whole_dollars_and_never_rounded_up():
+    # 30% of it is $300.29, and 14% of $1,000 in whole dollars is $140.
+    assert au.minimum_tax(D("1000.99"), D("31000.99"), 2028) == 160
+
+
+@given(gains=st.integers(0, 500_000), other=st.integers(0, 500_000))
+def test_the_two_come_to_30_cents_or_more_and_never_much_over(gains, other):
+    taxed = au.income_tax(D(gains + other), 2028) - au.income_tax(D(other), 2028)
+    added = au.minimum_tax(D(gains), D(gains + other), 2028)
+    assert taxed + added > gains * D("0.3") - 1
+    assert added == 0 or taxed + added <= gains * D("0.3")

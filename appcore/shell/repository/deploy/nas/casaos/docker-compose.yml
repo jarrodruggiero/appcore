@@ -1,0 +1,77 @@
+# CasaOS and ZimaOS: an ordinary Compose file, with what their app store shows.
+#
+# App Store → the ⋮ menu → "Install a customized app", then paste this in.
+name: [[ key ]]
+services:
+  [[ key ]]:
+    image: [[ image ]]:latest
+    container_name: [[ key ]]
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - target: 8000
+        published: "[[ port ]]"
+        protocol: tcp
+    environment:
+      # Containers run UTC. Left wrong, every date is a day out for part of each day.
+      TZ: Australia/Melbourne
+    volumes:
+[% if on_shell %]
+      # CasaOS makes these, writable by the container. The setup wizard writes
+      # config.yaml in the second, so it can't be read-only.
+[% endif %]
+      - type: bind
+        source: /DATA/AppData/$AppID/data
+        target: /data
+[% if on_shell %]
+      - type: bind
+        source: /DATA/AppData/$AppID/config
+        target: /config
+[% endif %]
+    healthcheck:
+      # /readyz also checks the database; /healthz only says the process is up.
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/readyz')\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    x-casaos:
+      envs:
+        - container: TZ
+          description:
+            en_US: Your timezone. Every date is worked out in it.
+      ports:
+        - container: "8000"
+          description:
+            en_US: The web page.
+      volumes:
+        - container: /data
+          description:
+            en_US: The database. Back this up.
+[% if on_shell %]
+        - container: /config
+          description:
+            en_US: The configuration, which the setup wizard writes.
+[% endif %]
+
+x-casaos:
+  architectures: [amd64, arm64]
+  main: [[ key ]]
+  author: jarrodruggiero
+  developer: jarrodruggiero
+  category: Finance
+  icon: [[ raw ]]/app/static/icon.png
+  thumbnail: [[ raw ]]/app/static/icon.png
+  title:
+    en_US: [[ app ]]
+  tagline:
+    en_US: "[[ about ]]"
+  description:
+    en_US: >-
+      [[ overview | wordwrap(82) | indent(6) ]]
+  tips:
+    before_install:
+      en_US: Nothing to prepare. A setup wizard makes your account[[ " and writes the configuration" if on_shell else "" ]].
+  index: /
+  port_map: "[[ port ]]"
+  scheme: http

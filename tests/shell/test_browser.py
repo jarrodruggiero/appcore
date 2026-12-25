@@ -34,6 +34,8 @@ PLANTED = {
 }
 # Too narrow for the two words together in any font: a runner has its own.
 SPLIT_BADGE = "<p style='width:30px'>Windows <span class='badge'>this one</span></p>"
+SQUEEZED = ("<div class='tablewrap'><table><tr><td style='width:20px;overflow-wrap:anywhere'>"
+            "reinvest</td></tr></table></div>")
 # The rest are faults at every size. A table may scroll on a phone, and that second
 # one has room for both of its columns on a desk.
 ONLY_AT = {"a button out of sight": {"desktop", "laptop"},
@@ -50,9 +52,41 @@ def test_the_probe_sees(fault):
 
 
 @pytest.mark.visual
-def test_a_badge_over_two_lines_is_a_label_in_two():
-    for report in browser.measured(PAGE.format(SPLIT_BADGE)).values():
-        assert browser.faults(report) == ["a label broken in two: this one"]
+@pytest.mark.parametrize("page, label", [(SPLIT_BADGE, "this one"), (SQUEEZED, "reinvest")])
+def test_a_badge_or_a_word_in_a_table_can_be_a_label_in_two(page, label):
+    for report in browser.measured(PAGE.format(page)).values():
+        assert browser.faults(report) == [f"a label broken in two: {label}"]
+
+
+# Each looks like one of the faults above, and isn't.
+NO_FAULT = {
+    "a row stacked for a phone":
+        "<table><tr style='display:block'><td style='display:block;height:40px'>a</td>"
+        "<td style='display:block;height:20px'>b</td></tr></table>",
+    "a button for Enter, clipped from view":
+        "<button style='position:absolute;width:1px;height:1px;overflow:hidden;"
+        "clip-path:inset(50%)'>Save</button>"
+        "<div class='panel' style='height:90px'>a card</div>",
+    "a long path in a table":
+        "<div class='tablewrap'><table><tr><td style='width:20px;overflow-wrap:anywhere'>"
+        "sqlite-at/databases_of_the_app.db</td></tr></table></div>",
+    "a long word in a table":
+        "<div class='tablewrap'><table><tr><td style='width:20px;overflow-wrap:anywhere'>"
+        "Superannuation</td></tr></table></div>",
+    "a dialog over the page":
+        "<div class='panel' style='height:300px'>a card</div>"
+        "<dialog open style='top:290px;margin:0;padding:0;border:0'>"
+        "<div class='panel' style='height:90px'>a form</div>"
+        "<p><button>Close</button></p></dialog>",
+}
+
+
+@pytest.mark.visual
+@pytest.mark.parametrize("page", NO_FAULT)
+def test_the_probe_passes(page):
+    reports = browser.measured(PAGE.format(NO_FAULT[page]))
+    assert {size: browser.faults(report) for size, report in reports.items()} == {
+        size: [] for size in browser.WIDTHS}
 
 
 @pytest.mark.visual

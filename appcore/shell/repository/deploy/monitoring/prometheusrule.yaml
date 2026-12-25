@@ -1,0 +1,18 @@
+# The rules in prometheus-rules.yaml, as the Prometheus Operator takes them.
+#
+#   kubectl apply -f prometheusrule.yaml
+#
+# The `release` label is how the operator picks up a rule. kube-prometheus-stack looks
+# for its own Helm release's name, so set it to yours (`helm list -n monitoring`), or
+# the rules are accepted and never evaluated, without a word.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: [[ key ]]
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: [[ key ]]
+    release: kube-prometheus-stack
+spec:
+  groups:
+[[ groups | indent(2, first=true) ]]

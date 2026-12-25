@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import socketserver
+import threading
 import urllib.parse
 from pathlib import Path
 
@@ -280,6 +282,62 @@ def test_building_a_provider_makes_no_requests(monkeypatch):
     monkeypatch.setattr(oidc, "_fetch", explode)
     oidc.Provider(issuer=ISSUER, client_id=CLIENT_ID, client_secret="s",
                   redirect_uri=REDIRECT)
+
+
+# --------------------------------------------------------------------------- #
+# Over a real connection
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def answering():
+    """Something of our own on this machine that answers with exactly these bytes, half
+    of which no well-behaved server can be made to send."""
+    servers = []
+
+    def listen(says: bytes) -> str:
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self):
+                while self.rfile.readline().strip():
+                    pass
+                self.wfile.write(says)
+
+        server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        return f"http://127.0.0.1:{server.server_address[1]}"
+
+    yield listen
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("says, reads", [
+    (b"", "Could not reach the identity provider"),
+    (b"SSH-2.0-something\r\n", "not the way a provider does"),
+    (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n99\r\n{",
+     "not the way a provider does"),
+    (b"HTTP/1.1 200 OK\r\n\r\n<h1>Welcome to nginx</h1>", "not the way a provider does"),
+    (b"HTTP/1.1 200 OK\r\n\r\n[]", "not the way a provider does"),
+    (b'HTTP/1.1 200 OK\r\n\r\n{"issuer": 7}', r"a different issuer \(7\)"),
+    (b'HTTP/1.1 400 Bad Request\r\n\r\n{"error_description": "no such realm"}',
+     "refused: no such realm"),
+    (b"HTTP/1.1 502 Bad Gateway\r\n\r\n[]", "refused: Bad Gateway"),
+])
+def test_whatever_answers_at_the_address_is_said_in_words(answering, provider, says, reads):
+    provider.issuer = answering(says)
+    with pytest.raises(oidc.OidcError, match=reads):
+        oidc.discover(provider)
+
+
+@pytest.mark.parametrize("issuer", [
+    "http://127.0.0.1:1", "idp.example.test", "http://an idp.example.test",
+    "http://127.0.0.1:eighty", "http://[::1",
+])
+def test_an_address_nothing_can_be_at_is_said_in_words(provider, issuer):
+    provider.issuer = issuer
+    with pytest.raises(oidc.OidcError, match="^Could not reach the identity provider: "):
+        oidc.discover(provider)
 
 
 def test_the_shared_fetch_is_the_only_way_out(provider):

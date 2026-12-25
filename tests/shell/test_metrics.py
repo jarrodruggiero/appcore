@@ -15,6 +15,8 @@ import re
 
 import pytest
 
+from appcore import make_session_factory
+from appcore.config import DatabaseSettings
 from appcore.shell import metrics
 from appcore.shell.settings import MetricsSettings
 
@@ -59,12 +61,36 @@ def test_it_serves_without_a_session_when_enabled(client, on):
     assert "version=0.0.4" in response.headers["content-type"]
 
 
-def test_database_ready_says_whether_the_database_answers(client, on, shell, monkeypatch):
+@pytest.fixture
+def gone(shell, monkeypatch, tmp_path):
+    """A database that was there when the app started, and has gone away since."""
+    def go():
+        there = make_session_factory(DatabaseSettings(path=str(tmp_path / "volume/x.db")))
+        (tmp_path / "volume").rmdir()
+        monkeypatch.setattr(shell.db, "_factory", there)
+    return go
+
+
+def test_database_ready_says_whether_the_database_answers(client, on, shell, monkeypatch, gone):
+    """The alert is for the one that goes away. Asking only whether there was one at
+    startup, it could never have fired."""
     assert series(body(client))["demo_database_ready"] == 1
-
-    monkeypatch.setattr(shell.db, "is_ready", lambda: False)
-
+    gone()
     assert series(body(client))["demo_database_ready"] == 0
+
+    monkeypatch.setattr(shell.db, "_factory", None)      # the wizard hasn't been finished
+    assert series(body(client))["demo_database_ready"] == 0
+
+
+def test_an_apps_own_series_have_the_database_when_there_is_one(
+        client, on, shell, monkeypatch, gone):
+    def beds(db):
+        return [metrics.Series("beds_asked", "Whether it could ask.", "gauge", int(db is not None))]
+
+    monkeypatch.setattr(shell, "series", beds)
+    assert series(body(client))["demo_beds_asked"] == 1
+    gone()
+    assert series(body(client))["demo_beds_asked"] == 0
 
 
 def test_runs_count_and_only_a_success_stamps_the_time():
