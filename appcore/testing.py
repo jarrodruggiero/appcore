@@ -27,6 +27,8 @@ tries to open a socket.
 of what it was asked.
 
 `pay_calculator` writes the spreadsheet `paycalculator.read` reads.
+
+`empty` takes every row out of a Postgres database between one test and the next.
 """
 
 from __future__ import annotations
@@ -40,6 +42,8 @@ import zipfile
 from collections.abc import Iterable, Sequence
 from typing import Any, Self
 from xml.sax.saxutils import escape
+
+from sqlalchemy import Engine, text
 
 # The one member a logout token's `events` claim must carry. Taken from `oidc`
 # rather than spelled twice: a test asserting that a WRONG event is refused
@@ -318,3 +322,33 @@ def pay_calculator(rows: Iterable[Sequence] = PAY_CALCULATOR) -> bytes:
             # Dated by itself, it would be a different file every other second.
             book.writestr(zipfile.ZipInfo(name), head + inside, zipfile.ZIP_DEFLATED)
     return file.getvalue()
+
+
+# --------------------------------------------------------------------------- #
+# A database to start again with
+# --------------------------------------------------------------------------- #
+
+def empty(engine: Engine) -> None:
+    """Every row out of a Postgres database, and its ids back to the first. What a
+    migration has run stays written down.
+
+    Not TRUNCATE, which starts a new file for each table and each index of it. That was
+    a third of a second before every test, where this is a few thousandths. Keep the
+    engine for the whole run: a new connection has to look every table up again."""
+    with engine.begin() as conn:
+        tables = conn.execute(text(
+            "SELECT relname, reloptions IS NULL FROM pg_class WHERE relkind = 'r' "
+            "AND relnamespace = 'public'::regnamespace AND relname <> 'alembic_version'")).all()
+        for name, new in tables:
+            if new:
+                # A vacuum lets later rows have the room of earlier ones, and what is
+                # read in no order then comes back in another on some days.
+                conn.execute(text(f'ALTER TABLE "{name}" SET (autovacuum_enabled = false)'))
+        # Whatever the last test left running finishes first, as it did for TRUNCATE.
+        conn.execute(text("LOCK TABLE " + ", ".join(f'"{name}"' for name, _ in tables)
+                          + " IN ACCESS EXCLUSIVE MODE"))
+        # In one statement, because they point at each other.
+        conn.execute(text("WITH " + ", ".join(
+            f'gone_{at} AS (DELETE FROM "{name}")' for at, (name, _) in enumerate(tables))
+            + " SELECT setval(quote_ident(sequencename)::regclass, start_value, false) "
+              "FROM pg_sequences WHERE schemaname = 'public' AND last_value IS NOT NULL"))

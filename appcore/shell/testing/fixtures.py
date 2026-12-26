@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from appcore import make_session_factory, oidc, sibling, upgrade_to_head
 from appcore.config import DatabaseSettings
 from appcore.db import make_engine
-from appcore.testing import OtherApps
+from appcore.testing import OtherApps, empty
 
 from .. import auth, configfile, federation, lifecycle, links, tenancy
 from ..tables import t
@@ -63,34 +63,30 @@ def _database(shell, path=None) -> DatabaseSettings:
 
 @pytest.fixture(scope="session")
 def template_db(app_shell):
-    """The migrated schema, once: a file to copy, or Postgres's one database.
+    """The migrated schema, once: a file to copy, or a way in to Postgres's one database.
     Never `create_all`, which builds a schema no install has."""
-    path = scratch() / "template.db" if backend() == "sqlite" else None
-    if path is None:
-        # Dropped and rebuilt, so the schema is a function of the code and not of
-        # what an earlier run left.
-        engine = make_engine(_database(app_shell))
-        with engine.begin() as conn:
-            conn.execute(text("DROP SCHEMA public CASCADE"))
-            conn.execute(text("CREATE SCHEMA public"))
-        engine.dispose()
-    upgrade_to_head(_database(app_shell, path), app_shell.db.migrations)
-    return path
+    if backend() == "sqlite":
+        path = scratch() / "template.db"
+        upgrade_to_head(_database(app_shell, path), app_shell.db.migrations)
+        yield path
+        return
+    engine = make_engine(_database(app_shell))
+    # Dropped and rebuilt, so the schema is a function of the code and not of what an
+    # earlier run left.
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    upgrade_to_head(_database(app_shell), app_shell.db.migrations)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture
 def session_factory(app_shell, template_db, tmp_path):
     """A clean database of its own for one test."""
     path = None
-    if template_db is None:
-        engine = make_engine(_database(app_shell))
-        with engine.begin() as conn:
-            names = [row[0] for row in conn.execute(text(
-                "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
-                "AND tablename <> 'alembic_version'"))]
-            conn.execute(text("TRUNCATE " + ", ".join(f'"{name}"' for name in names)
-                              + " RESTART IDENTITY CASCADE"))
-        engine.dispose()
+    if backend() == "postgres":
+        empty(template_db)
     else:
         path = tmp_path / "app.db"
         shutil.copy(template_db, path)
