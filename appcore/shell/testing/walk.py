@@ -39,7 +39,17 @@ from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import JSON, BigInteger, Integer, Numeric, String, TypeDecorator, select, text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Integer,
+    Numeric,
+    String,
+    TypeDecorator,
+    delete,
+    select,
+    text,
+)
 
 from appcore import Base
 
@@ -99,7 +109,8 @@ class Walk:
     shell: Any
     # (session bound to the tenant, tenant id) -> {path or field name: value}, and
     # for each of its lists (rows.py) {that list's path: a row's id}. Called again
-    # for every request, so a route that deletes one always has one.
+    # for every request, with the app's own rows from the last one gone: a route that
+    # deletes one always has one, and the hundredth request finds what the first did.
     furnish: Callable[..., dict] = lambda db, tenant_id: {}
     # A careful value for a field: by name, or by "/path name" for one route's. A
     # function is given a number that is new each time; None leaves the field out.
@@ -246,8 +257,14 @@ class Walk:
         return client.request(method(route), path, **sent)
 
     def furnished(self, session_factory, tenant_id: int) -> dict:
+        own = {model.__table__: model for model in t.scoped_models
+               if not model.__module__.startswith("appcore.")}
         with session_factory() as db:
-            made = self.furnish(tenancy.bind_unchecked(db, tenant_id), tenant_id)
+            tenancy.bind_unchecked(db, tenant_id)
+            for table in reversed(Base.metadata.sorted_tables):
+                if table in own:
+                    db.execute(delete(own[table]))
+            made = self.furnish(db, tenant_id)
             db.commit()
         return {self.shell.words.param: tenant_id, **made}
 
@@ -416,21 +433,29 @@ class Walk:
                     seen = misfits(session_factory)
                 values = {**self.careful(route, self.furnished(session_factory, world.tenant),
                                          count), **change}
+                answers: dict[str, Any] = {}
                 # What a request saved would otherwise be blamed on the next one.
                 with as_it_was(shell):
+                    at = label
                     try:
-                        answer = self.send(world, route, values, upload=upload)
+                        answers[at] = self.send(world, route, values, upload=upload)
+                        where = answers[at].headers.get("location", "")
+                        if where.startswith("/"):
+                            # What was saved has to show, on the page that comes next.
+                            at = f"{label}: then {where}"
+                            answers[at] = world.browser.get(where, headers=HTML)
                     except Exception as exc:       # noqa: BLE001 - whatever the app let out
-                        problems.append(f"{label}: {type(exc).__name__}: {str(exc)[:160]}")
-                        return None
-                if answer.status_code >= 500:
-                    problems.append(f"{label}: {answer.status_code}")
-                if "text/html" in answer.headers.get("content-type", "") \
-                        and HOSTILE["markup"] in answer.text:
-                    problems.append(f"{label}: the markup came back unescaped")
-                problems.extend(f"{label}: {new}" for new in misfits(session_factory) - seen)
-                seen |= misfits(session_factory)
-                return answer
+                        problems.append(f"{at}: {type(exc).__name__}: {str(exc)[:160]}")
+                for at, answer in answers.items():
+                    if answer.status_code >= 500:
+                        problems.append(f"{at}: {answer.status_code}")
+                    if "text/html" in answer.headers.get("content-type", "") \
+                            and HOSTILE["markup"] in answer.text:
+                        problems.append(f"{at}: the markup came back unescaped")
+                kept = misfits(session_factory)
+                problems.extend(f"{label}: {new}" for new in kept - seen)
+                seen |= kept
+                return answers.get(label)
 
             def control(label: str) -> str | None:
                 """A careful request has to get through, or the hostile ones only

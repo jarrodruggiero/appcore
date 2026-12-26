@@ -6,9 +6,12 @@ import datetime as dt
 
 import pytest
 from demo.main import shell
-from demo.models import Bed, Harvest
+from demo.models import Bed, Harvest, Plant, Planting
 from jinja2 import ChoiceLoader, DictLoader
+from sqlalchemy import select
 
+from appcore.shell import tenancy
+from appcore.shell.tables import t
 from appcore.shell.testing import all_routes
 from appcore.shell.testing.walk import (
     Field,
@@ -82,6 +85,44 @@ def test_a_list_is_sent_the_way_a_browser_sends_it(shell, people, session_factor
             route, WALK.furnished(session_factory, world.tenant)))
         assert (answer.status_code, answer.headers["location"]) == (303, "/?year=2026"), name
         assert answer.request.headers["content-type"].split(";")[0] == kind, name
+
+
+def test_every_request_finds_the_same_rows(session_factory, people):
+    """What the last one left is gone, or the hundredth reads a hundred of everything. Not
+    another garden's, not the catalogue, which is everybody's, and not the shell's own."""
+    with session_factory() as db:
+        for garden in (people.tenant, people.elsewhere):
+            tenancy.bind_unchecked(db, garden)
+            db.add_all([Bed(name="Left over"), Planting(count=1, plant=Plant(name="Bean")),
+                        t.Link(app="kitchen", key="k")])
+            db.flush()
+        db.commit()
+    for _ in range(3):
+        WALK.furnished(session_factory, people.tenant)
+
+    def there(garden: int) -> tuple:
+        with session_factory() as db:
+            tenancy.bind_unchecked(db, garden)
+            return tuple(db.scalars(select(column)).all() for column in (
+                Bed.name, Harvest.what, Planting.count, Plant.name, t.Link.app))
+
+    assert there(people.tenant) == (["Beans"], ["Beans"], [], ["Bean", "Bean"], ["kitchen"])
+    assert there(people.elsewhere) == (["Left over"], [], [1], ["Bean", "Bean"], ["kitchen"])
+
+
+@pytest.mark.parametrize("shows, found", [
+    ("{{ one.what | safe }}", "the markup came back unescaped"),
+    ("{{ 1 // ('<' not in one.what) }}", "ZeroDivisionError")])
+def test_the_page_a_form_comes_back_to_is_looked_at(
+        shell, people, session_factory, sign_in, monkeypatch, shows, found):
+    """A form can take what the page it leads to cannot show."""
+    env = shell.templates.env
+    monkeypatch.setattr(env, "loader", ChoiceLoader([DictLoader({
+        "home.html": "{% for one in picked %}" + shows + "{% endfor %}"}), env.loader]))
+    with pytest.raises(AssertionError) as wrong:
+        test_hostile_input_breaks_nothing(
+            route_to("POST /harvests"), shell, people, session_factory, sign_in)
+    assert f"what=markup: then /?year=2026: {found}" in str(wrong.value)
 
 
 def test_an_apps_own_settings_are_abused_on_the_shells_page(monkeypatch):

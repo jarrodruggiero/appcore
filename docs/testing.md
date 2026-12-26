@@ -6,7 +6,7 @@ For the applications. appcore's own suite follows the same rules.
 uv run pytest                     # SQLite
 uv run pytest --cov               # and the coverage gate, which is 100
 uv run pytest -m hostile          # every field of every route, sent rubbish
-uv run pytest -m visual           # every page in a real browser, at two widths
+uv run pytest -m visual           # every page in a real browser, at three widths
 uv run ruff check app tests
 ```
 

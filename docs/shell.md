@@ -207,10 +207,11 @@ An application with accounts and pages of its own can still use some of what is 
 - `shell.testing.walk` visits every route, as an owner, a member, a viewer and
   nobody: that pages open, that a viewer changes nothing and is offered nothing
   they would be refused, that nothing is written without the token, that no input
-  breaks anything, and that what is kept is on the API or says why it isn't. A
-  handler that reads its form itself lists the fields in `by_hand`, and the walk
-  stops until it does.
-- `shell.testing.browser` measures pages in a real browser at two widths.
+  breaks anything, the page it leads to included, and that what is kept is on the API
+  or says why it isn't. `furnish` makes the application's rows again for every request,
+  and the walk clears the last ones first. A handler that reads its form itself lists the
+  fields in `by_hand`, and the walk stops until it does.
+- `shell.testing.browser` measures pages in a real browser, at three widths.
 
 ```python
 # tests/test_guards.py: the whole of it, for an application with nothing to excuse
