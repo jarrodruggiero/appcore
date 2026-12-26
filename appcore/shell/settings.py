@@ -7,9 +7,11 @@ up, and one page in the documentation can describe them.
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, field_validator, model_validator
 
 from appcore.config import BaseAppSettings
 
@@ -39,6 +41,26 @@ class Block(BaseModel):
         if isinstance(value, dict):
             return {key: given for key, given in value.items() if given is not None}
         return value
+
+
+def proxies(given: list[str]) -> list[str]:
+    """Trusted proxies as they were written, each an address or a range of them.
+
+    Anything else matches nobody and says nothing, while the app looks set up for
+    its proxy: so the wizard, the Settings page and the start all refuse it here.
+    """
+    for one in given:
+        try:
+            ipaddress.ip_network(one, strict=False)
+        except ValueError:
+            raise ValueError(f"{one!r} is not an IP address or CIDR range. Use something "
+                             "like 172.18.0.0/16 or 192.0.2.10.") from None
+    return given
+
+
+# For an application whose settings are its own: `auth.client_ip` and
+# `auth.is_secure_request` read the setting, and take it as checked.
+Proxies = Annotated[list[str], AfterValidator(proxies)]
 
 
 class RateLimitSettings(Block):
@@ -123,7 +145,7 @@ class AuthSettings(Block):
     # Which peers may be believed when they send X-Forwarded-For, as a list of
     # addresses or CIDR ranges. EMPTY BY DEFAULT, which means never: anyone can
     # set that header. Set it to your reverse proxy once there is one in front.
-    trusted_proxies: list[str] = []
+    trusted_proxies: Proxies = []
     rate_limit: RateLimitSettings = RateLimitSettings()
     webauthn: WebauthnSettings = WebauthnSettings()
     oidc: OidcSettings = OidcSettings()

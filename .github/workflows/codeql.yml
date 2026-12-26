@@ -41,9 +41,18 @@ jobs:
           build-mode: none   # nothing here is compiled
           # A finding in a test is not a finding in the library. appcore.testing
           # is scanned: it ships with the package.
+          #
+          # The query left out objects to checking out any revision it can't place,
+          # which app-ci.yml does to test a pull request and app-release.yml to build
+          # a tag. What it is afraid of, tests/test_workflows.py looks for instead: a
+          # pull request that starts a job which publishes, and a job on a machine that
+          # is kept. Its stricter versions stay on.
           config: |
             queries:
               - uses: security-extended
+            query-filters:
+              - exclude:
+                  id: actions/untrusted-checkout/medium
             paths-ignore:
               - tests
               - appcore/shell/static/vendor

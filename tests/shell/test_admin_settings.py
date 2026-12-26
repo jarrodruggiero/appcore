@@ -593,12 +593,12 @@ def test_a_save_says_what_still_waits_for_a_restart(client, session_factory, liv
     assert "Settings saved. Log level takes effect when the application is next" in said(page)
 
 
-def _save_as_drawn(client, change: dict):
+def _save_as_drawn(client, change: dict, *, saved: bool = True):
     form = _as_sent(client.get("/admin/settings", headers={"accept": "text/html"}).text)
     assert "timezone" in form and "watering.since" in form, "the form was not read"
     form.update(change)
     resp = client.post("/admin/settings", data=form, headers={"accept": "text/html"})
-    assert resp.status_code == 200 and "Settings saved" in resp.text
+    assert resp.status_code == 200 and ("Settings saved" in resp.text) is saved
     return resp
 
 
@@ -717,6 +717,24 @@ def test_a_list_is_one_entry_per_line_with_blank_lines_dropped():
     a whole first, so only a line inside it tests the line's own check."""
     assert configfile.coerce(option("auth.trusted_proxies"),
                              " 10.0.0.0/8 \n\n   \n  ::1\n \n") == ["10.0.0.0/8", "::1"]
+
+
+def test_a_trusted_proxy_the_next_start_would_refuse_is_not_saved(
+        client, session_factory, live_settings):
+    """Refused here, to whoever typed it. In the file it would be found by an app
+    that doesn't come back from its restart."""
+    from factories import make_login
+
+    live, path = live_settings
+    path.write_text(DOCUMENTED, encoding="utf-8")
+    make_login(client, session_factory, admin=True)
+
+    page = _save_as_drawn(client, {"auth.trusted_proxies": "10.0.0.0/8\nmy-proxy.local"},
+                          saved=False)
+
+    assert "'my-proxy.local' is not an IP address or CIDR range" in said(page)
+    assert path.read_text(encoding="utf-8") == DOCUMENTED
+    assert live.auth.trusted_proxies == []
 
 
 @pytest.mark.parametrize("opt", [o for o in demo.config.options if o.kind == "choice"],

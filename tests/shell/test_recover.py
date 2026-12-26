@@ -36,7 +36,9 @@ def cli(session_factory, monkeypatch, capsys):
 
     def _run(*argv):
         code = recover.main(DemoSettings, list(argv))
-        return code, capsys.readouterr().out
+        printed = capsys.readouterr()
+        _run.refused = printed.err
+        return code, printed.out
     return _run
 
 
@@ -144,14 +146,48 @@ def test_the_password_is_stored_hashed_not_in_the_clear(cli, session_factory, lo
         assert user.password_hash.startswith("$argon2")
 
 
-def test_a_weak_password_is_refused(cli, session_factory, locked_out):
-    """Same validation as the web form — the CLI is not a way around the rules."""
-    code, _ = cli("--email", "owner@example.test", "--password", "short")
+@pytest.mark.parametrize("length", [9, 65])
+def test_a_password_of_the_wrong_length_is_refused(cli, session_factory, locked_out, length):
+    """Same validation as the web form — the CLI is not a way around the rules.
+    It says both limits: here there is no form to have said them first."""
+    code, _ = cli("--email", "owner@example.test", "--password", "x" * length)
 
     assert code == 1
+    assert "10 to 64 characters" in cli.refused
     with session_factory() as s:
         assert auth_mod.verify_password(
             s.get(t.User, locked_out).password_hash, "forgotten-password")
+
+
+@pytest.mark.parametrize("password, code", [("a-brand-new-password", 0), ("too-short", 1)])
+def test_the_password_is_in_nothing_it_prints_or_logs(cli, locked_out, caplog, password, code):
+    """A terminal has a scrollback and a container keeps its log."""
+    done, out = cli("--email", "owner@example.test", "--password", password)
+
+    assert done == code
+    assert password not in out + cli.refused + caplog.text
+
+
+def test_a_recovery_is_logged_with_what_it_changed(cli, locked_out, caplog):
+    _, out = cli("--email", "owner@example.test", "--password", "a-brand-new-password")
+
+    assert "account recovery for owner@example.test: password, 2FA cleared" in caplog.text
+    assert "Done for owner@example.test: password, 2FA cleared." in out
+
+
+@pytest.mark.parametrize("email, option", [("owner@example.test", ["--keep-2fa"]),
+                                           ("no-2fa@example.test", [])])
+def test_a_second_factor_is_reported_cleared_only_if_it_was(
+        cli, session_factory, locked_out, email, option):
+    """Left in place, or never there."""
+    with session_factory() as s:
+        fac.make_user(s, "no-2fa@example.test")
+        s.commit()
+
+    _, out = cli("--email", email, "--password", "a-brand-new-password", *option)
+
+    assert f"Done for {email}: password." in out
+    assert "Two-factor" not in out
 
 
 def test_clearing_2fa_removes_the_secret_but_keeps_the_recovery_codes(

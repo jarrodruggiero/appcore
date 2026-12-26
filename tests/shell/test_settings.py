@@ -20,7 +20,9 @@ observable.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 
 import pytest
 from demo.settings import DemoSettings
@@ -246,6 +248,28 @@ def test_what_it_boots_into_is_a_working_app(monkeypatch):
     assert settings.auth.trusted_proxies == []
     assert settings.maintenance.enabled is True
     assert settings.metrics.enabled is False
+
+
+# --------------------------------------------------------------------------- #
+# Which proxies are believed
+# --------------------------------------------------------------------------- #
+
+def test_a_trusted_proxy_is_an_address_or_a_range(monkeypatch):
+    given = ["192.0.2.10", "10.0.0.0/8", "10.20.2.3/16", "2001:db8::/32", "::1"]
+    monkeypatch.setenv("APP_AUTH__TRUSTED_PROXIES", json.dumps(given))
+
+    assert DemoSettings().auth.trusted_proxies == given
+
+
+@pytest.mark.parametrize("entry", ["my-proxy.local", "10.0.0.0/33", "10.0.0.0-10.0.0.9",
+                                   "192.0.2.10:8000", ""])
+def test_a_trusted_proxy_that_could_match_nobody_stops_the_start(monkeypatch, entry):
+    """It would be believed about nobody, in silence: an app that looks set up for
+    its proxy and still turns everybody away for not using HTTPS."""
+    monkeypatch.setenv("APP_AUTH__TRUSTED_PROXIES", json.dumps(["10.0.0.0/8", entry]))
+
+    with pytest.raises(ValidationError, match=re.escape(f"{entry!r} is not an IP address")):
+        DemoSettings()
 
 
 # --------------------------------------------------------------------------- #
