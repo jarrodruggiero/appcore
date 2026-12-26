@@ -326,6 +326,9 @@ def test_a_careful_workflow_is_left_alone():
     ("persist-credentials: false", "fetch-depth: 1", "leaves its token"),
     ("uv sync --dev --locked", "uv sync --dev", "installs what no lock names"),
     ("uv sync --dev --locked", "pip install mkdocs", "installs what no lock names"),
+    ("ubuntu-latest", "self-hosted", "test runs on self-hosted"),
+    ("ubuntu-latest", "[self-hosted, linux]", "not on a machine GitHub throws away"),
+    ("ubuntu-latest", "{group: ours}", "not on a machine GitHub throws away"),
 ])
 def test_a_careless_workflow_is_refused(old, new, says):
     assert old in WORKFLOW

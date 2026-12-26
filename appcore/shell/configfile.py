@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from appcore.config import CONFIG_FILE
 
 from . import clock
+from .settings import proxies
 
 
 @dataclass(frozen=True)
@@ -271,7 +272,8 @@ def coerce(option: Option, raw: str) -> Any:
     if option.kind == "list":
         # One per line. Split here rather than on commas because an IPv6 range
         # and a URL both contain characters a comma-split would ruin.
-        return [line.strip() for line in raw.splitlines() if line.strip()]
+        entries = [line.strip() for line in raw.splitlines() if line.strip()]
+        return proxies(entries) if option.path == ("auth", "trusted_proxies") else entries
     if option.kind == "choice":
         if raw not in option.choices:
             raise ValueError(f"{option.label} must be one of {', '.join(option.choices)}.")

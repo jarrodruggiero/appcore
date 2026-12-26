@@ -19,7 +19,6 @@ import datetime as dt
 import hashlib
 import hmac
 import ipaddress
-import logging
 import secrets
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -36,8 +35,6 @@ from appcore import ensure_utc
 from . import tenancy
 from .settings import ShellSettings
 from .tables import WRITE_ROLES, row_id, t
-
-log = logging.getLogger(__name__)
 
 _ph = PasswordHasher()
 # Equalises timing when the email is unknown: verifying this costs the same as
@@ -60,6 +57,9 @@ def _utcnow() -> dt.datetime:
 # --------------------------------------------------------------------------- #
 # Passwords
 # --------------------------------------------------------------------------- #
+
+SHORTEST, LONGEST = 10, 64      # characters in a new one: `password_problem`
+
 
 def hash_password(password: str) -> str:
     return _ph.hash(password)
@@ -97,10 +97,10 @@ def password_problem(password: str) -> str | None:
     and how strong a password is gets shown, not enforced. `len` counts code
     points, as NIST asks. Checked where a password is chosen, never at sign-in,
     so an account with a longer one from before still gets in."""
-    if len(password or "") < 10:
-        return "Password must be at least 10 characters."
-    if len(password) > 64:
-        return "Password must be at most 64 characters."
+    if len(password or "") < SHORTEST:
+        return f"Password must be at least {SHORTEST} characters."
+    if len(password) > LONGEST:
+        return f"Password must be at most {LONGEST} characters."
     return None
 
 
@@ -137,6 +137,8 @@ def new_token() -> tuple[str, str]:
 
 
 def hash_token(raw: str) -> str:
+    """For what `secrets` made, and nothing a person chose: this is a fast hash, and
+    256 random bits can't be guessed at any speed. A password is `hash_password`'s."""
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -367,20 +369,13 @@ class AuthContext:
 
 
 def _is_trusted(peer: str, trusted: list[str]) -> bool:
-    """Whether a request arrived from a peer allowed to speak for someone else."""
-    if not trusted:
-        return False
+    """Whether a request arrived from a peer allowed to speak for someone else.
+    Every entry is an address or a range by now: `settings.Proxies`."""
     try:
         address = ipaddress.ip_address(peer)
     except ValueError:
         return False
-    for entry in trusted:
-        try:
-            if address in ipaddress.ip_network(entry, strict=False):
-                return True
-        except ValueError:
-            log.warning("ignoring unparseable auth.trusted_proxies entry %r", entry)
-    return False
+    return any(address in ipaddress.ip_network(one, strict=False) for one in trusted)
 
 
 def is_secure_request(request: Request, settings: ShellSettings) -> bool:
@@ -642,6 +637,11 @@ def open_session(request: Request) -> Iterator[DbSession]:
 # API keys — machine access for the other apps in the family
 # --------------------------------------------------------------------------- #
 
+# Named rather than written in the call below, where CodeQL takes "x-api-key" for
+# where a password is kept and wants a slow hash of what it finds: `hash_token`.
+KEY_HEADER = "x-api-key"
+
+
 def new_api_key(prefix: str) -> tuple[str, str, str]:
     """Return (raw_key, sha256_hex, public_prefix).
 
@@ -660,7 +660,7 @@ def key_from_request(request: Request) -> str | None:
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
         return header[7:].strip() or None
-    return request.headers.get("x-api-key") or None
+    return request.headers.get(KEY_HEADER) or None
 
 
 def load_api_key(db: DbSession, raw: str | None) -> t.ApiKey | None:

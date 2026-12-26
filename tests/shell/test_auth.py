@@ -869,9 +869,10 @@ def test_a_peer_outside_the_trusted_range_is_not_believed():
     assert auth.client_ip(request) == "198.51.100.9"
 
 
-def test_a_single_trusted_address_works_without_a_prefix():
+@pytest.mark.parametrize("trusted", ["198.51.100.9", "198.51.100.1/24"])
+def test_a_trusted_proxy_may_be_one_address_or_a_range_from_any_in_it(trusted):
     request = FakeRequest(
-        settings=proxied(["198.51.100.9"]),
+        settings=proxied([trusted]),
         headers={"X-Forwarded-For": "203.0.113.7"},
         client_host="198.51.100.9",
     )
@@ -879,16 +880,15 @@ def test_a_single_trusted_address_works_without_a_prefix():
     assert auth.client_ip(request) == "203.0.113.7"
 
 
-def test_an_unparseable_trusted_entry_is_ignored_not_fatal():
-    """A typo in the config must not decide that everyone is trusted, nor stop
-    sign-in working."""
+def test_a_peer_with_no_address_is_not_believed():
+    """A server on a socket has no address to give for who is asking."""
     request = FakeRequest(
-        settings=proxied(["not-an-address", "198.51.100.9"]),
+        settings=proxied(["0.0.0.0/0", "::/0"]),
         headers={"X-Forwarded-For": "203.0.113.7"},
-        client_host="198.51.100.9",
+        client_host="testclient",
     )
 
-    assert auth.client_ip(request) == "203.0.113.7"
+    assert auth.client_ip(request) == "testclient"
 
 
 def test_client_ip_falls_back_to_the_peer_address():

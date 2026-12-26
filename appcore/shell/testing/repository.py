@@ -125,6 +125,8 @@ def test_the_test_image_has_what_the_suite_reads(guarded):
 
 # `owner/repo@<commit>  # vX.Y.Z`, as Dependabot writes and updates them.
 PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
+# A machine GitHub lends for one job and then throws away.
+LENT = re.compile(r"ubuntu-(latest|\d\d\.04(-arm)?)")
 # The suite's own, which are pinned by the revision pyproject.toml names.
 OURS = "jarrodruggiero/appcore/.github/workflows/"
 
@@ -144,6 +146,10 @@ def workflow_problems(text: str) -> list[str]:
     elif _writes(document["permissions"]):
         problems.append(f"every job may write {', '.join(_writes(document['permissions']))}")
     for name, job in (document.get("jobs") or {}).items():
+        # Anybody's pull request runs its own code in these, once this is public.
+        runner = job.get("runs-on")
+        if "uses" not in job and not (isinstance(runner, str) and LENT.fullmatch(runner)):
+            problems.append(f"{name} runs on {runner}, not on a machine GitHub throws away")
         steps = job.get("steps") or []
         uses = [one["uses"] for one in (job, *steps) if "uses" in one]
         for action in uses:

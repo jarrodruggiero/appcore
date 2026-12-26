@@ -424,8 +424,10 @@ def test_the_cli_password_reset_also_clears_2fa(client, session_factory, capsys)
 
     with session_factory() as s:
         user = s.scalars(select(t.User).where(t.User.email == email)).one()
-        recover_cli.set_password(s, user, "brand-new-password", clear_2fa=True)
+        cleared = recover_cli.set_password(s, user, "brand-new-password", clear_2fa=True)
         s.commit()
+
+    assert cleared is True
 
     with session_factory() as s:
         user = s.scalars(select(t.User).where(t.User.email == email)).one()
@@ -475,11 +477,11 @@ def test_keeping_2fa_is_possible_when_only_the_password_went_missing(
 
     with session_factory() as s:
         user = s.scalars(select(t.User).where(t.User.email == email)).one()
-        changed = recover_cli.set_password(s, user, "brand-new-password",
+        cleared = recover_cli.set_password(s, user, "brand-new-password",
                                            clear_2fa=False)
         s.commit()
 
-    assert "2FA cleared" not in changed
+    assert cleared is False
     with session_factory() as s:
         user = s.scalars(select(t.User).where(t.User.email == email)).one()
         assert twofactor.is_enabled(user) is True

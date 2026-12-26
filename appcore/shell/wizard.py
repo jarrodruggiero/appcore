@@ -18,7 +18,6 @@ decisions.md #65.
 from __future__ import annotations
 
 import datetime as dt
-import ipaddress
 import logging
 import os
 import re
@@ -29,6 +28,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from appcore.config import DatabaseSettings
 
 from .database import ENV_PASSWORD
+from .settings import proxies
 
 log = logging.getLogger(__name__)
 
@@ -239,24 +239,8 @@ def timezone_problem(name: str) -> str | None:
 # --------------------------------------------------------------------------- #
 
 def parse_proxies(raw: str) -> list[str]:
-    """Split a textarea of addresses and CIDR ranges, validating each.
-
-    Validated rather than trusted because the consequence of a typo is silent:
-    an unparseable entry would simply never match, and the app would go on
-    reading `X-Forwarded-For` from nobody while looking configured.
-    """
-    entries = [part for part in re.split(r"[,\s]+", raw or "") if part]
-    out: list[str] = []
-    for entry in entries:
-        try:
-            ipaddress.ip_network(entry, strict=False)
-        except ValueError:
-            raise ValueError(
-                f"{entry!r} is not an IP address or CIDR range. Use something "
-                f"like 172.18.0.0/16 or 192.0.2.10."
-            ) from None
-        out.append(entry)
-    return out
+    """Split a textarea of addresses and CIDR ranges, refusing what is neither."""
+    return proxies([part for part in re.split(r"[,\s]+", raw or "") if part])
 
 
 @dataclass(frozen=True)

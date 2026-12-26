@@ -49,20 +49,19 @@ def _describe(user: t.User) -> str:
 
 
 def set_password(session, user: t.User, password: str, *,
-                 clear_2fa: bool = True) -> list[str]:
+                 clear_2fa: bool = True) -> bool:
     """Set a password from the command line, clearing the second factor with it
-    by default. Returns what changed, for the caller to report.
+    by default. Returns whether there was one to clear.
 
     Both the clearing and the forced password change on next sign-in are
     deliberate — stocktake decisions.md #61. `--keep-2fa` covers the narrower case.
     """
-    changed = ["password"]
     user.password_hash = auth.hash_password(password)
     user.must_change_password = True
-    if clear_2fa and twofactor.is_enabled(user):
-        twofactor.disable(session, user)
-        changed.append("2FA cleared")
-    return changed
+    if not (clear_2fa and twofactor.is_enabled(user)):
+        return False
+    twofactor.disable(session, user)
+    return True
 
 
 def consequences(changed: list[str]) -> list[str]:
@@ -149,14 +148,12 @@ def main(settings_type: type[ShellSettings], argv: list[str] | None = None) -> i
 
         changed = []
         if args.password:
-            problem = auth.password_problem(args.password)
-            if problem:
-                print(f"Refusing that password: {problem}", file=sys.stderr)
+            if auth.password_problem(args.password):
+                print(f"Refused: a password is {auth.SHORTEST} to {auth.LONGEST} characters.",
+                      file=sys.stderr)
                 return 1
-            changed.extend(
-                set_password(session, user, args.password,
-                             clear_2fa=not args.keep_2fa)
-            )
+            cleared = set_password(session, user, args.password, clear_2fa=not args.keep_2fa)
+            changed = ["password", "2FA cleared"] if cleared else ["password"]
         elif args.clear_2fa:
             twofactor.disable(session, user)
             changed.append("2FA cleared")
