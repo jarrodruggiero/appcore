@@ -6,11 +6,20 @@
 # appcore's, at the revision pyproject.toml pins, and both move together.
 version: 2
 updates:
-  - package-ecosystem: pip
+  - package-ecosystem: uv      # not pip, which leaves uv.lock as it was
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Move the lock, and pyproject.toml only when it doesn't allow the new version.
+    versioning-strategy: increase-if-necessary
+    ignore:
+      # Moved by hand, together with the workflows.
+      - dependency-name: appcore
+      # Under these, coverage can't be measured: pyproject.toml says how it fails.
+      # A later one arrives, and its CI says whether that has been put right.
+      - dependency-name: sqlalchemy
+        versions: [">=2.1,<=2.1.10"]
     groups:
       # One pull request for the routine minor and patch drift; anything major
       # arrives on its own, because that is the one worth reading properly.

@@ -117,6 +117,15 @@ def test_only_the_jobs_that_publish_may_write():
     }
 
 
+def test_a_pull_request_never_starts_a_job_that_publishes():
+    """Its code is anybody's. A release and the docs are never called for one, and
+    `dev` is in the workflow that is."""
+    assert document(WORKFLOWS / "app-ci.yml")["jobs"]["dev"]["if"].startswith(
+        "github.event_name == 'push' && github.ref == 'refs/heads/main' && ")
+    assert sorted(path.name for path in CALLERS.glob("*.yml")
+                  if "pull_request" in triggers(path)) == ["ci.yml", "codeql.yml"]
+
+
 def test_a_new_commit_cancels_the_run_before_it_and_not_itself():
     """The same `concurrency` in the caller and the called would have each cancel
     the other, so only the caller has one."""

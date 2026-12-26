@@ -292,6 +292,17 @@ def test_what_git_ignores_is_not_the_repositorys(root):
     assert "PLAN.md" not in tracked(root) and "README.md" in tracked(root)
 
 
+def test_dependabot_moves_the_lock_and_leaves_appcore_alone():
+    """Read as `pip`, a project's update changes pyproject.toml and not uv.lock, and
+    every job stops at `uv sync --locked`. appcore moves with the workflows, by hand."""
+    asked = yaml.safe_load((scaffold.TEMPLATES / "dot-github/dependabot.yml").read_text(encoding="utf-8"))
+    by = {one["package-ecosystem"]: one for one in asked["updates"]}
+
+    assert sorted(by) == ["docker", "uv"]
+    assert {one["dependency-name"]: one.get("versions") for one in by["uv"]["ignore"]} == {
+        "appcore": None, "sqlalchemy": [">=2.1,<=2.1.10"]}
+
+
 # --------------------------------------------------------------------------- #
 # The workflows
 # --------------------------------------------------------------------------- #
@@ -326,6 +337,9 @@ def test_a_careful_workflow_is_left_alone():
     ("persist-credentials: false", "fetch-depth: 1", "leaves its token"),
     ("uv sync --dev --locked", "uv sync --dev", "installs what no lock names"),
     ("uv sync --dev --locked", "pip install mkdocs", "installs what no lock names"),
+    ("ubuntu-latest", "self-hosted", "test runs on self-hosted"),
+    ("ubuntu-latest", "[self-hosted, linux]", "not on a machine GitHub throws away"),
+    ("ubuntu-latest", "{group: ours}", "not on a machine GitHub throws away"),
 ])
 def test_a_careless_workflow_is_refused(old, new, says):
     assert old in WORKFLOW
