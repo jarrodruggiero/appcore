@@ -454,7 +454,8 @@ def test_the_profile_page_lists_every_endpoint(guarded):
 # Templates
 # --------------------------------------------------------------------------- #
 
-DESTROYS = re.compile(r"/(delete|remove|revoke|unlink|disconnect)\b")
+DESTROYS = re.compile(
+    r"/(delete|remove|revoke|unlink|disconnect|forget|undo|disable|off)\b")
 
 
 def template_problems(name: str, text: str, elsewhere: str = "") -> list[str]:
@@ -463,7 +464,7 @@ def template_problems(name: str, text: str, elsewhere: str = "") -> list[str]:
     problems = []
     if re.search(r"<a\b[^>]*>\s*<button", text):
         problems.append("a button inside a link: two tab stops, and two styles to disagree")
-    for bar in re.findall(r'<div class="commitbar">.*?</div>', text, re.S):
+    for bar, _ in re.findall(r'(<(div|form)\b[^>]*\bclass="commitbar".*?</\2>)', text, re.S):
         for link in re.findall(r"<a\b[^>]*>", bar):
             if not re.search(r'class="[^"]*\bbutton\b', link):
                 problems.append(f"a link among the buttons that isn't one: {link[:60]}")
@@ -473,7 +474,8 @@ def template_problems(name: str, text: str, elsewhere: str = "") -> list[str]:
     for title in re.findall(r"{%-?\s*block title\s*-?%}(.*?){%", text, re.S):
         if "<" in title:
             problems.append(f"markup in the title: {title[:60]}")
-    for kept in re.findall(r"\w+_at\.strftime", text):
+    # `as_at` is a day, whatever the clock.
+    for kept in re.findall(r"\b(?!as_at\b)\w+_at\.strftime", text):
         problems.append(f"a time as it is kept, in UTC: show `clock.local` of it: {kept}")
     if re.search(r"\w\(s\)", re.sub(r"{[{%].*?[}%]}", "", text, flags=re.S)):
         problems.append("a noun written with (s): use the `plural` filter")
