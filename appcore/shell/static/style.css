@@ -264,8 +264,9 @@ a { color: var(--accent); }
 .tile .big { font-size: var(--fs-hero); font-weight: 660; letter-spacing: -0.02em;
   line-height: 1.15; font-variant-numeric: tabular-nums; container-type: inline-size; }
 /* As big as there is room for: at an eighth of the tile, seven figures and the
-   cents stay inside it. */
-.tile .big .m { font-size: min(1em, 12.5cqi); }
+   cents stay inside it. What isn't money goes in a `.fit`, to be one size with
+   what is, in the tile beside it. */
+.tile .big .m, .tile .big .fit { font-size: min(1em, 12.5cqi); }
 /* Direction gets an arrow as well as a colour: red and green are the same value
    to ~8% of men and to any printer. */
 .tile .dir { font-size: 0.66em; margin-right: 0.22em; vertical-align: 0.09em; }
@@ -479,6 +480,8 @@ form.inline button { margin-top: 0; }
    three controls on the export form sitting at three different heights. */
 .panel .row { display: flex; gap: var(--sp-3); flex-wrap: wrap; align-items: end; }
 .panel .row label { flex: 1; min-width: 8rem; }
+/* The arrow takes some of it, and cut the end off "Match my device". */
+.panel .row label:has(select) { min-width: 10rem; }
 /* An <input> carries its own intrinsic width (and some here set `size`), which
    the flex item does not constrain — so on a phone the field ran past the panel
    and was CLIPPED rather than scrolled, i.e. unreachable. max-width rather than
@@ -699,12 +702,14 @@ form.inline { display: inline; margin: 0; }
    the border eats into the 1.6rem box while a 1.6rem line-height still centres
    over the full height — which put every glyph 1.4px low, measured. Flex also
    holds for the tick and the dash, whose metrics differ from a digit's. */
-.wizrail .wiznum { grid-row: span 2; align-self: center; justify-self: center;
+.wizrail .wiznum { align-self: center; justify-self: center;
   display: flex; align-items: center; justify-content: center;
   width: 1.6rem; height: 1.6rem; border-radius: 50%;
   border: 1px solid var(--line); font-size: 0.8rem; line-height: 1; }
 .wizrail .wizlabel { align-self: center; }
 .wizrail .sub { grid-column: 2; font-size: 0.75rem; }
+/* Only beside a second line: an empty one still counts, and lifts the label off its number. */
+.wizrail li:has(.sub) .wiznum { grid-row: span 2; }
 .wizrail .wiz-active { color: var(--text); font-weight: 600; }
 .wizrail .wiz-active .wiznum { border-color: var(--accent); color: var(--accent); }
 .wizrail .wiz-done .wiznum { background: var(--up); border-color: var(--up); color: var(--on-badge); }
@@ -731,7 +736,7 @@ pre.yaml { background: var(--sunken); border: 1px solid var(--line); border-radi
   padding: 0.7rem 0.9rem; overflow-x: auto; font-size: 0.8rem; line-height: 1.45; }
 
 .codes { list-style: none; margin: 0.8rem 0 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.4rem; }
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.4rem; }
 .codes code { background: var(--sunken); border: 1px solid var(--line); border-radius: 4px;
   padding: 0.3rem 0.5rem; display: block; text-align: center; letter-spacing: 0.05em; }
 
@@ -1007,7 +1012,8 @@ h2 > a.button, h2 > button { font-size: 0.78rem; padding: 0.25rem 0.6rem;
    a button came out wider than the button in a form beside it. */
 .menuactions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .menuactions form { margin: 0; }
-.menuactions button, .menuactions a.button { margin: 0; width: 100%; }
+/* On one line each: a menu is only as wide as it has to be, so it lets words break. */
+.menuactions button, .menuactions a.button { margin: 0; width: 100%; white-space: nowrap; }
 
 /* The account page in two columns on desktop: what the app looks like on the
    left, how you get into it on the right. `.narrow` is a max-width for a
@@ -1145,7 +1151,7 @@ h2 > a.button, h2 > button { font-size: 0.78rem; padding: 0.25rem 0.6rem;
   /* A row's form is as wide as its box, with the button under it. */
   .tablewrap td.rowactions, .tablewrap td form { white-space: normal; }
   .tablewrap td form { flex-wrap: wrap; }
-  .tablewrap td button { white-space: nowrap; }
+  .tablewrap td button, .tablewrap td a.button { white-space: nowrap; }
   .tablewrap td form input { width: 10rem; }
   .tablewrap th, .tablewrap td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
 }

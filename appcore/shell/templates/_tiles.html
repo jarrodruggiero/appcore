@@ -5,7 +5,7 @@
   {% for one in them %}
   <div class="tile {{ one.way | trend }}">
     <span class="label">{{ one.label }}</span>
-    <span class="big">{{ one.way | arrow }}{{ one.big }}</span>
+    <span class="big"><span class="fit">{{ one.way | arrow }}{{ one.big }}</span></span>
     {% if one.sub %}<span class="sub">{{ one.sub }}</span>{% endif %}
   </div>
   {% endfor %}

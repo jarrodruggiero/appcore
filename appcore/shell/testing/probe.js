@@ -4,7 +4,7 @@ document.addEventListener("DOMContentLoaded", function () {
   var doc = document.documentElement;
   var report = { overflow: doc.scrollWidth - doc.clientWidth,
                  wide: [], spill: [], panels: [], ragged: [], against: [], touching: [], broken: [],
-                 hidden: [], crowded: [] };
+                 hidden: [], crowded: [], cut: [], bare: [], uneven: [] };
 
   /* An element crossing the viewport edge is only a fault if nothing between
      it and the page is a scroll container. `.tablewrap` exists precisely so a
@@ -111,6 +111,43 @@ document.addEventListener("DOMContentLoaded", function () {
     words(el, /(?<!\S)\(?\p{L}{2,12}[).,:]*(?!\S)/gu);
   });
 
+  /* A list squeezed until what is chosen can't be read: "mo", for monthly or for
+     something else. It has to be as wide as it would be with that one line in it, or
+     as twenty letters are: somebody's own name for a thing may be longer than any box,
+     and the start of it says which. */
+  shown("select").forEach(function (el) {
+    var chosen = el.options[el.selectedIndex];
+    if (!chosen) { return; }
+    var whole = el.cloneNode(false);
+    whole.appendChild(chosen.cloneNode(true));
+    whole.style.cssText = "position:absolute;visibility:hidden;width:auto;min-width:0;max-width:200px";
+    el.after(whole);
+    if (whole.offsetWidth > el.offsetWidth + 1) { report.cut.push(chosen.text.trim()); }
+    whole.remove();
+  });
+
+  /* A box the stylesheet missed, so the browser drew it: a form that isn't in a card. */
+  shown("input:not([type=checkbox], [type=radio], [type=range], [type=file])").forEach(function (el) {
+    if (getComputedStyle(el).borderTopStyle === "inset") { report.bare.push(el.name || el.type); }
+  });
+
+  /* Two sizes of figure side by side: one that shrinks to fit its tile, beside one
+     that doesn't. The arrow before a figure is meant to be smaller. */
+  shown(".tiles").forEach(function (row) {
+    var sizes = [];
+    shown(".big", row).forEach(function (el) {
+      var texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (var text = texts.nextNode(); text; text = texts.nextNode()) {
+        if (text.data.trim() && !text.parentElement.closest(".dir")) {
+          sizes.push(parseFloat(getComputedStyle(text.parentElement).fontSize));
+        }
+      }
+    });
+    if (Math.max(...sizes) - Math.min(...sizes) > 1) {
+      report.uneven.push(Array.from(new Set(sizes), Math.round).join(" and "));
+    }
+  });
+
   /* What a scroller hides. A wide table may scroll on a phone, but a desk has the
      room, and nobody goes looking for a button they can't see. On any screen, one
      long name shouldn't have all of it while the figures wait off to the side. */
@@ -157,6 +194,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!panel) { return; }
     var r = panel.getBoundingClientRect();
     if (r.width === 0) { return; }
+    shown("button, a.button", panel).forEach(function (el) { words(el, /[^\s-]+/g); });
     var name = (menu.className || "").split(" ").filter(function (c) {
       return c !== "menu";
     })[0] || "menu";

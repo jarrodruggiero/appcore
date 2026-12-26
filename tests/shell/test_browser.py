@@ -31,11 +31,21 @@ PLANTED = {
     "one column hiding the rest":
         "<div class='tablewrap' style='overflow-x:auto'><table><tr>"
         "<td><div style='width:400px'>a long name</div></td><td>1,234</td></tr></table></div>",
+    "a box with no style": "<form><label>Name <input name='name'></label></form>",
+    "a list too narrow for what is chosen":
+        "<select style='width:50px'><option>fortnightly</option></select>",
+    "figures of two sizes side by side":
+        "<div class='tiles'><p class='tile'><b class='big' style='font-size:20px'>67</b></p>"
+        "<p class='tile'><b class='big' style='font-size:15px'>$1,234</b></p></div>",
 }
 # Too narrow for the two words together in any font: a runner has its own.
 SPLIT_BADGE = "<p style='width:30px'>Windows <span class='badge'>this one</span></p>"
 SQUEEZED = ("<div class='tablewrap'><table><tr><td style='width:20px;overflow-wrap:anywhere'>"
             "reinvest</td></tr></table></div>")
+# It has no size until the menu is open.
+IN_A_MENU = ("<details class='menu' style='position:relative;margin-left:30%'><summary>m</summary>"
+             "<div style='position:absolute;width:60px;overflow-wrap:anywhere'>"
+             "<button style='width:50px'>Disconnect</button></div></details>")
 # The rest are faults at every size. A table may scroll on a phone, and that second
 # one has room for both of its columns on a desk.
 ONLY_AT = {"a button out of sight": {"desktop", "laptop"},
@@ -52,8 +62,9 @@ def test_the_probe_sees(fault):
 
 
 @pytest.mark.visual
-@pytest.mark.parametrize("page, label", [(SPLIT_BADGE, "this one"), (SQUEEZED, "reinvest")])
-def test_a_badge_or_a_word_in_a_table_can_be_a_label_in_two(page, label):
+@pytest.mark.parametrize("page, label", [
+    (SPLIT_BADGE, "this one"), (SQUEEZED, "reinvest"), (IN_A_MENU, "Disconnect")])
+def test_other_labels_can_be_in_two(page, label):
     for report in browser.measured(PAGE.format(page)).values():
         assert browser.faults(report) == [f"a label broken in two: {label}"]
 
@@ -78,6 +89,14 @@ NO_FAULT = {
         "<dialog open style='top:290px;margin:0;padding:0;border:0'>"
         "<div class='panel' style='height:90px'>a form</div>"
         "<p><button>Close</button></p></dialog>",
+    "a narrow list, with a long line in it that isn't chosen":
+        "<select style='width:60px'><option>AUD</option><option>fortnightly</option></select>",
+    "a list with room for the start of somebody's long name":
+        "<select style='width:200px'><option>Harbour Bank, the account for the kitchen"
+        "</option></select>",
+    "an arrow, smaller than the figure it goes with":
+        "<div class='tiles'><p class='tile'><b class='big'><small class='dir'>▲</small>$1,234</b></p>"
+        "<p class='tile'><b class='big'>67</b></p></div>",
 }
 
 
