@@ -33,6 +33,7 @@ from sqlalchemy import select
 from appcore.config import DatabaseSettings
 from appcore.shell import configfile, database, twofactor, wizard
 from appcore.shell.tables import t
+from appcore.shell.testing import backend
 
 HERE = Path(__file__).resolve().parent
 HTML = {"accept": "text/html"}
@@ -303,24 +304,14 @@ def test_a_refused_postgres_connection_is_explained():
     assert "Nothing accepted a connection" in result.detail
 
 
-def test_a_successful_postgres_probe_reports_the_server_version():
+@pytest.mark.skipif(backend() != "postgres", reason="needs the Postgres backend")
+def test_a_successful_postgres_probe_reports_the_server_version(app_shell):
     """Proof the Postgres path is exercised and not merely the error branches.
 
     Skipped on the SQLite run rather than pointed at a hardcoded port: a test
     that silently passes because nothing was listening is worse than no test.
     """
-    import os
-
-    if os.environ.get("STOCKTAKE_TEST_DB") != "postgres":
-        pytest.skip("needs the Postgres backend")
-
-    result = database.probe(DatabaseSettings(
-        type="postgres",
-        host=os.environ.get("PGHOST", "localhost"),
-        port=int(os.environ.get("PGPORT", "5432")),
-        name=os.environ.get("PGDATABASE", "stocktake_test"),
-        user=os.environ.get("PGUSER", "postgres"),
-        password=os.environ.get("PGPASSWORD", "postgres")))
+    result = database.probe(app_shell.settings.database)
 
     assert result.ok is True
     assert "PostgreSQL" in result.detail
