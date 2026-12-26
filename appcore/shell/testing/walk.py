@@ -12,6 +12,7 @@ viewer may use; the routes and their fields are read from the app.
     test_each_right_is_refused_to_the_role_just_below_it = WALK.rights()
     test_what_is_kept_is_published_or_says_why_not = WALK.published(
         {"bed.name": "beds[].name"}, {"plant": "The catalogue, which is everybody's."})
+    test_a_migration_keeps_what_is_there = WALK.migrations()
     test_hostile_input_breaks_nothing = WALK.hostile()      # -m hostile
     test_no_page_has_a_layout_fault = WALK.layout()         # -m visual
 
@@ -52,6 +53,7 @@ from sqlalchemy import (
 )
 
 from appcore import Base
+from appcore.testing import keeps_rows
 
 from .. import money, tenancy
 from ..tables import t
@@ -405,6 +407,16 @@ class Walk:
                 values = self.careful(route, self.furnished(session_factory, world.tenant))
                 seen |= fields_in(self.send(world, route, values).json())
             assert unpublished(kept_columns(), seen, where, withheld) == []
+
+        return test
+
+    def migrations(self):
+        """Each migration after the first keeps the rows that are there already."""
+
+        def test(shell, people, session_factory):
+            self.furnished(session_factory, people.tenant)
+            if not keeps_rows(session_factory.kw["bind"], shell.db.migrations):
+                pytest.skip("there is only the first migration")
 
         return test
 

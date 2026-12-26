@@ -71,7 +71,7 @@ next section.
 | `app` | FastAPI factory: templates, static files, health endpoints |
 | `oidc` | The protocol, and nothing beyond it |
 | `sibling` | How any application here is asked. What to ask for, and what the answer means, are the caller's |
-| `testing` | What stands in for a provider, and for the other applications |
+| `testing` | What stands in for a provider and for the other applications, and what empties a database or migrates a full one |
 | `au` | Published figures, the same for whoever asks. What an application makes of them is its own |
 | `paycalculator` | What a file from paycalculator.com.au says. Which boxes it fills in is the caller's |
 | `shell` | The exception: see below |

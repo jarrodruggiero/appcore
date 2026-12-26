@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import shutil
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from demo.main import shell
 from demo.models import Bed, Harvest, Plant, Planting
 from jinja2 import ChoiceLoader, DictLoader
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from appcore.shell import tenancy
 from appcore.shell.tables import t
@@ -108,6 +111,91 @@ def test_every_request_finds_the_same_rows(session_factory, people):
 
     assert there(people.tenant) == (["Beans"], ["Beans"], [], ["Bean", "Bean"], ["kitchen"])
     assert there(people.elsewhere) == (["Left over"], [], [1], ["Bean", "Bean"], ["kitchen"])
+
+
+SECOND = '''
+import sqlalchemy as sa
+from alembic import op
+
+revision, down_revision = "0002", "0001"
+branch_labels = depends_on = None
+
+
+def upgrade():
+    op.drop_table("shed")
+    with op.batch_alter_table("bed") as bed:
+        bed.drop_column("shade")
+        bed.add_column(sa.Column("sun", sa.String(9)))
+    {up}
+
+
+def downgrade():
+    {down}
+    with op.batch_alter_table("bed") as bed:
+        bed.drop_column("sun")
+        bed.add_column(sa.Column("shade", sa.String(9)))
+    op.create_table("shed", sa.Column("id", sa.Integer))
+    op.execute("INSERT INTO shed VALUES (1)")
+'''
+
+
+@pytest.fixture
+def second_version(shell, session_factory, tmp_path, monkeypatch):
+    """The demo, a version later: a column more, and a column and a table fewer."""
+    engine = session_factory.kw["bind"]
+    with engine.begin() as conn:      # what the first had, and the second does without
+        conn.execute(text("CREATE TABLE shed (id INTEGER)"))
+        conn.execute(text("ALTER TABLE bed ADD COLUMN shade VARCHAR(9)"))
+    config = Config()
+    config.set_main_option("sqlalchemy.url", engine.url.render_as_string(
+        hide_password=False).replace("%", "%%"))
+    config.set_main_option("script_location", str(tmp_path / "scripts"))
+
+    def made(up: str = "pass", down: str = "pass"):
+        shutil.copytree(shell.db.migrations, tmp_path / "scripts",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        (tmp_path / "scripts/versions/0002.py").write_text(SECOND.format(up=up, down=down))
+        monkeypatch.setattr(shell.db, "migrations", str(tmp_path / "scripts"))
+        command.upgrade(config, "head")
+
+        def there(what: str):
+            with engine.connect() as conn:
+                return conn.scalar(text(f"SELECT {what}"))
+
+        return there
+
+    yield made
+    command.downgrade(config, "0001")
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE shed"))
+        conn.execute(text("ALTER TABLE bed DROP COLUMN shade"))
+
+
+def test_a_migration_that_keeps_every_row_is_let_through(shell, people, session_factory,
+                                                         second_version):
+    """One may add rows of its own, and leave out what the version before had."""
+    there = second_version(up="op.execute(\"INSERT INTO plant (name) VALUES ('Fig')\")")
+    WALK.migrations()(shell, people, session_factory)
+    assert there("count(*) FROM bed") == 1
+    assert there("version_num FROM alembic_version") == "0002"
+
+
+@pytest.mark.parametrize("does, says", [
+    ({"up": 'op.execute("DELETE FROM harvest")'}, "0002 loses or changes rows of harvest"),
+    ({"up": "op.execute(\"UPDATE bed SET name = 'Peas'\")"}, "0002 loses or changes rows of bed"),
+    ({"down": 'op.execute("DELETE FROM harvest")'}, "the way down from 0002 empties harvest"),
+])
+def test_one_that_loses_a_row_is_found(shell, people, session_factory, second_version, does, says):
+    """And the next test still finds the latest version."""
+    there = second_version(**does)
+    with pytest.raises(AssertionError, match=says):
+        WALK.migrations()(shell, people, session_factory)
+    assert there("version_num FROM alembic_version") == "0002"
+
+
+def test_an_app_with_one_migration_has_none_to_try(shell, people, session_factory):
+    with pytest.raises(pytest.skip.Exception, match="only the first"):
+        WALK.migrations()(shell, people, session_factory)
 
 
 @pytest.mark.parametrize("shows, found", [

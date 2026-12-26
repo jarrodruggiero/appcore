@@ -188,7 +188,11 @@ An application with accounts and pages of its own can still use some of what is 
   application;
 - `scaffold.deployment` writes the chart, the manifest and the rest, from what the
   application says of itself in a `scaffold.Deployed`, and the functions in
-  `testing.deployment` hold them to it.
+  `testing.deployment` hold them to it;
+- `shell.migrating.run` is all there is to write in `migrations/env.py`, and leaves
+  nothing behind on SQLite when a migration fails partway;
+- `appcore.testing.keeps_rows` takes each migration down and up again over the rows a
+  test has made.
 
 ## Testing
 
@@ -207,10 +211,11 @@ An application with accounts and pages of its own can still use some of what is 
 - `shell.testing.walk` visits every route, as an owner, a member, a viewer and
   nobody: that pages open, that a viewer changes nothing and is offered nothing
   they would be refused, that nothing is written without the token, that no input
-  breaks anything, the page it leads to included, and that what is kept is on the API
-  or says why it isn't. `furnish` makes the application's rows again for every request,
-  and the walk clears the last ones first. A handler that reads its form itself lists the
-  fields in `by_hand`, and the walk stops until it does.
+  breaks anything, the page it leads to included, that what is kept is on the API or
+  says why it isn't, and that each migration keeps the rows already there. `furnish`
+  makes the application's rows again for every request, and the walk clears the last ones
+  first. A handler that reads its form itself lists the fields in `by_hand`, and the walk
+  stops until it does.
 - `shell.testing.browser` measures pages in a real browser, at three widths.
 
 ```python

@@ -55,7 +55,8 @@ that comes back without its zone (use `appcore.ensure_utc()`), the 81st characte
 of an 80-character column, a NUL.
 
 **The schema comes from the migrations**, never from `create_all`, which would
-test one that production doesn't have.
+test one that production doesn't have. It is built empty, though, and an install
+that takes a migration has rows in it: `testing.walk` runs each one over some.
 
 ## Made-up examples only
 
