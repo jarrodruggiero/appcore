@@ -28,7 +28,7 @@ app = create_app(settings)
 | `app` | The FastAPI factory: templates, static files, health endpoints |
 | `oidc` | Sign-in delegated to an identity provider, as a relying party |
 | `sibling` | Asking another application in the suite for its figures, with a key made there |
-| `testing` | A provider that really signs, for testing federation, and a stand-in for the other applications |
+| `testing` | A provider that really signs, for testing federation, a stand-in for the other applications, and migrations run over rows |
 | `au` | The Australian financial year, and what tax a resident pays on an income |
 | `paycalculator` | Somebody's pay, from the spreadsheet paycalculator.com.au makes of it |
 | `shell` | An extra: a whole application with nothing in it. Accounts, tenancy, settings, a setup wizard and the look they share. [How to build on it](docs/shell.md) |

@@ -29,6 +29,8 @@ of what it was asked.
 `pay_calculator` writes the spreadsheet `paycalculator.read` reads.
 
 `empty` takes every row out of a Postgres database between one test and the next.
+
+`keeps_rows` runs an application's migrations over the rows a test has made.
 """
 
 from __future__ import annotations
@@ -39,11 +41,15 @@ import io
 import json
 import urllib.parse
 import zipfile
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from typing import Any, Self
 from xml.sax.saxutils import escape
 
-from sqlalchemy import Engine, text
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, inspect, text
 
 # The one member a logout token's `events` claim must carry. Taken from `oidc`
 # rather than spelled twice: a test asserting that a WRONG event is refused
@@ -352,3 +358,51 @@ def empty(engine: Engine) -> None:
             f'gone_{at} AS (DELETE FROM "{name}")' for at, (name, _) in enumerate(tables))
             + " SELECT setval(quote_ident(sequencename)::regclass, start_value, false) "
               "FROM pg_sequences WHERE schemaname = 'public' AND last_value IS NOT NULL"))
+
+
+def keeps_rows(engine: Engine, migrations: str) -> list[str]:
+    """Each migration after the first, over the rows that are there: the way down, then
+    the way up again, which has to keep them all. Every other test starts with an empty
+    database at the latest version, and no install does.
+
+    What it tried comes back, latest first, so that a test can say what it expects. The
+    database is left at the latest version."""
+    config = Config()
+    config.set_main_option("script_location", migrations)
+    config.set_main_option("sqlalchemy.url", engine.url.render_as_string(
+        hide_password=False).replace("%", "%%"))
+    later = [one for one in ScriptDirectory.from_config(config).walk_revisions()
+             if one.down_revision]
+    latest = _rows(engine)
+    try:
+        for one in later:
+            command.downgrade(config, one.down_revision)
+            before = _rows(engine)
+            emptied = [name for name, rows in before.items() if latest.get(name) and not rows]
+            assert not emptied, (f"the way down from {one.revision} empties {', '.join(emptied)}, "
+                                 "so nothing says the way up keeps them")
+            command.upgrade(config, one.revision)
+            after = _rows(engine)
+            lost = [name for name, rows in before.items()
+                    if name in after and _lost(rows, after[name])]
+            assert not lost, f"{one.revision} loses or changes rows of {', '.join(lost)}"
+            latest = before
+    finally:
+        command.upgrade(config, "head")
+    return [one.revision for one in later]
+
+
+def _rows(engine: Engine) -> dict[str, list[dict]]:
+    """Every table there is, at whatever version the database is."""
+    engine.dispose()      # Postgres keeps a query's columns with the connection it was made on
+    with engine.connect() as conn:
+        return {name: [dict(row) for row in conn.execute(text(f'SELECT * FROM "{name}"')).mappings()]
+                for name in inspect(conn).get_table_names() if name != "alembic_version"}
+
+
+def _lost(before: list[dict], after: list[dict]) -> Counter:
+    """The rows that went or changed, by the columns that are in both."""
+    both = sorted(set(before[0]) & set(after[0])) if before and after else []
+    was, now = (Counter(repr([row[one] for one in both]) for row in rows)
+                for rows in (before, after))
+    return was - now
