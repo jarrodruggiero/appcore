@@ -6,7 +6,8 @@ same test file:
 
     from appcore.shell.testing.deployment import *  # noqa: F403
 
-An app that isn't built on the shell calls the functions instead.
+An app that isn't built on the shell gives them a `guarded` of its own, whose shell is
+anything with a `key`, a `name`, its `settings` and `published()`.
 
 None of these files is run by a test suite, so what is wrong with one is found by
 whoever installs it. Alert rules are the worst: one that can never fire looks
