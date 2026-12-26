@@ -142,7 +142,10 @@ def faults(report: dict) -> list[str]:
                       ("touching", "two cards with no gap"),
                       ("broken", "a label broken in two"),
                       ("hidden", "a button out of sight"),
-                      ("crowded", "one column hiding the rest")):
+                      ("crowded", "one column hiding the rest"),
+                      ("cut", "a list too narrow for what is chosen"),
+                      ("bare", "a box with no style"),
+                      ("uneven", "figures of two sizes side by side")):
         if report[key]:
             found.append(f"{what}: {', '.join(report[key][:4])}")
     return found
