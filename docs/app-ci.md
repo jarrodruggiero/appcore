@@ -95,3 +95,7 @@ change here reaches an application when it moves its pin.
 
 `uses:` lines are Dependabot's to move. The two BuildKit image digests are not:
 it doesn't read images given to an action, so those are moved by hand, together.
+
+In an application it moves `uv.lock` each week and the Dockerfile's images each
+month. It leaves appcore alone: that revision is in `pyproject.toml` and in every
+workflow file, and they move together, by hand.
