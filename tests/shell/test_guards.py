@@ -172,8 +172,11 @@ def test_a_page_that_never_asks_who_is_there_is_found():
     ('<form method="post" action="/beds/1/delete">_csrf<button>Go</button></form>', "not red"),
     ('<form method="post" action="/beds/1/delete" id="f">_csrf</form><button form="f">x</button>',
      "not red"),
+    ('<form method="post" action="/profile/2fa/off">_csrf<button>Go</button></form>', "not red"),
     ('<button class="secondary danger">Go</button>', "at once"),
     ('<div class="commitbar"><button>Go</button> <a class="wide" href="/x">Cancel</a></div>',
+     "among the buttons"),
+    ('<form action="/x" class="commitbar">_csrf<button>Go</button> <a href="/y">Cancel</a></form>',
      "among the buttons"),
     ("<td>{{ key.last_used_at.strftime('%d %b %H:%M') if key.last_used_at }}</td>", "in UTC"),
 ])
@@ -186,7 +189,8 @@ def test_an_ordinary_template_is_left_alone():
         <a class="button" href="/x">Go</a> {{ cash(s) }} <p>Or <a href="/y">sign in</a>.</p>
         <div class="commitbar"><a class="wide button secondary" href="/x">Cancel</a></div>
         <form method="post" action="/x"><input name="_csrf" value="{{ t }}"></form>
-        <td>{{ row.last_used.strftime('%d %b %H:%M') }}</td>""") == []
+        <td>{{ row.last_used.strftime('%d %b %H:%M') }} {{ held.as_at.strftime('%d %b') }}</td>
+        """) == []
 
 
 def test_an_endpoint_nobody_was_told_of_is_found(app_shell):
